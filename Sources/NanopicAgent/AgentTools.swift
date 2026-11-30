@@ -888,6 +888,12 @@ extension AgentToolbox {
                 editor.commitAdjustment()
                 return [.text("補正しました")]
             },
+            tool("luma_to_alpha") { [unowned self] a in
+                let lid = try useLayer(a, paint: true)
+                if editor.doc.node(lid)?.lockAlpha == true { throw AgentError("透明ピクセルをロックしたレイヤーは変換できません") }
+                editor.lumaToAlpha()
+                return [.text("輝度を透明度に変換しました")]
+            },
             tool("timeline") { [unowned self] a in
                 editor.setTimeline(fps: try a.int("fps"), frameCount: try a.int("frame_count"), loop: try a.bool("loop"))
                 if let f = try a.int("frame") { editor.goToFrame(f) }

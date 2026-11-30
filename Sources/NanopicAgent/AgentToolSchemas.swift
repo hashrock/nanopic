@@ -619,6 +619,19 @@ let coreToolSchemas = ##"""
       "type": "object"
     }
   },
+  "luma_to_alpha": {
+    "description": "輝度を透明度に変換する: レイヤー（選択範囲があればその中）の明るい所を透明に、暗い所を不透明にする。白い紙の線画スキャンを透過にするときに。灰色や黒の線は黒に、色の付いた線は色が残る。",
+    "inputSchema": {
+      "properties": {
+        "layer_id": {
+          "description": "対象のレイヤー ID。省略すると編集中のレイヤー",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
   "merge_down": {
     "description": "レイヤーを下のレイヤーに結合する。",
     "inputSchema": {

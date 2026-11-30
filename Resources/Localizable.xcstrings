@@ -4752,6 +4752,16 @@
         }
       }
     },
+    "輝度を透明度に変換" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert Brightness to Opacity"
+          }
+        }
+      }
+    },
     "追加" : {
       "localizations" : {
         "en" : {
