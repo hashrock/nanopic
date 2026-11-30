@@ -159,6 +159,7 @@ final class PadState {
         if let v = try? enc.encode(editor.brushes) { d.set(v, forKey: "brushes.v1") }
         if let v = try? enc.encode(editor.erasers) { d.set(v, forKey: "erasers.v1") }
         if let v = try? enc.encode(editor.fillSettings) { d.set(v, forKey: "fill.v1") }
+        if let v = try? enc.encode(editor.textSettings) { d.set(v, forKey: "text.v1") }
         d.set(editor.palette.map(HexColor.format), forKey: "palette.v1")
         sync?.push()
     }
@@ -195,6 +196,9 @@ final class PadState {
         }
         if let v = d.data(forKey: "fill.v1"), let f = try? dec.decode(FillSettings.self, from: v) {
             editor.fillSettings = f
+        }
+        if let v = d.data(forKey: "text.v1"), let t = try? dec.decode(TextSettings.self, from: v) {
+            editor.textSettings = t
         }
         if let p = d.stringArray(forKey: "palette.v1") {
             editor.palette = p.compactMap(HexColor.parse)

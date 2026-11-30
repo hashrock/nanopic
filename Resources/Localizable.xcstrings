@@ -1003,6 +1003,16 @@
         }
       }
     },
+    "クリックした所に文字を入力\nReturn で確定、Esc で取り消し" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to type text there\nReturn to apply, Esc to cancel"
+          }
+        }
+      }
+    },
     "クリックでこのデフォーマのハンドルだけを出す" : {
       "localizations" : {
         "en" : {
@@ -1169,6 +1179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set as Sub Color"
+          }
+        }
+      }
+    },
+    "システム" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
           }
         }
       }
@@ -1409,6 +1429,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select the area that matches the color you tap"
+          }
+        }
+      }
+    },
+    "タップした所に文字を入れる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to add text there"
           }
         }
       }
@@ -1871,6 +1901,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Group into New Folder"
+          }
+        }
+      }
+    },
+    "フォント" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font"
           }
         }
       }
@@ -3499,6 +3539,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add the main color to the palette"
+          }
+        }
+      }
+    },
+    "文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "文字の大きさ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Size"
+          }
+        }
+      }
+    },
+    "文字を大きく" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Larger Text"
+          }
+        }
+      }
+    },
+    "文字を小さく" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smaller Text"
+          }
+        }
+      }
+    },
+    "文字入れ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Text"
           }
         }
       }

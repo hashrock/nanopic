@@ -56,6 +56,8 @@ final class CanvasView: NSView, CanvasRenderHost {
     var lassoPoints: [CGPoint] = []
     var shapePreview: (rect: CGRect, ellipse: Bool)?
     private var didInitialFit = false
+    /// 文字ツールの入力欄
+    private(set) lazy var textEntry = TextEntryController(canvas: self)
 
     init(state: AppState) {
         self.state = state
@@ -93,6 +95,7 @@ final class CanvasView: NSView, CanvasRenderHost {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
+        if let f = textEntry.field, f.frame.contains(p) { return super.hitTest(point) }
         return bounds.contains(p) ? self : nil
     }
 
@@ -136,6 +139,10 @@ final class CanvasView: NSView, CanvasRenderHost {
     func requestDisplay() {
         mtkView.needsDisplay = true
         overlay.needsDisplay = true
+        // 文字の入力中: ほかのツールに替えたら確定、表示や設定が変わったら入力欄を合わせる
+        if textEntry.isActive {
+            if editor.tool == .text { textEntry.updateAppearance() } else { textEntry.finish(commit: true) }
+        }
     }
 
     // MARK: - 表示変換
@@ -250,6 +257,11 @@ final class CanvasView: NSView, CanvasRenderHost {
     // MARK: - マウス / ペン
 
     override func mouseDown(with e: NSEvent) {
+        // 文字の入力中にほかの所をクリックしたら、確定するだけ
+        if textEntry.isActive {
+            textEntry.finish(commit: true)
+            return
+        }
         window?.makeFirstResponder(self)
         state.timelineFocused = false
         let vp = viewPoint(e)
@@ -356,6 +368,8 @@ final class CanvasView: NSView, CanvasRenderHost {
             NSCursor.closedHand.set()
         case .zoom:
             drag = .zoomDrag(start: vp, startZoom: zoom, anchor: vp)
+        case .text:
+            textEntry.begin(at: cp)
         }
         overlay.needsDisplay = true
     }
@@ -532,6 +546,7 @@ final class CanvasView: NSView, CanvasRenderHost {
         case .hand: NSCursor.openHand.set()
         case .brush, .eraser, .fill, .lassoFill, .lassoErase, .eyedropper: NSCursor.crosshair.set()
         case .move: NSCursor.openHand.set()
+        case .text: NSCursor.iBeam.set()
         default: NSCursor.arrow.set()
         }
     }
@@ -620,6 +635,7 @@ final class CanvasView: NSView, CanvasRenderHost {
     }
 
     func cancelInteraction() {
+        textEntry.finish(commit: true)
         switch drag {
         case .stroke: editor.endStroke()
         default: break

@@ -292,6 +292,48 @@ let coreToolSchemas = ##"""
       "type": "object"
     }
   },
+  "draw_text": {
+    "description": "文字を描く（ラスターにして編集レイヤーに塗る。取り消しは 1 回分）。x, y は 1 行目の左上。改行（\\n）で複数行。選択範囲があればその中だけ。",
+    "inputSchema": {
+      "properties": {
+        "antialias": {
+          "description": "既定 true",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "\"#RRGGBB\"。省略すると現在の描画色",
+          "type": "string"
+        },
+        "font": {
+          "description": "フォントのファミリー名（例: \"Hiragino Sans\"）。省略すると文字ツールの設定、空文字ならシステムのフォント",
+          "type": "string"
+        },
+        "layer_id": {
+          "description": "対象のレイヤー ID。省略すると編集中のレイヤー",
+          "type": "string"
+        },
+        "size": {
+          "description": "文字の大きさ（px）。省略すると文字ツールの設定",
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    }
+  },
   "duplicate_layer": {
     "description": "レイヤーを複製する。",
     "inputSchema": {

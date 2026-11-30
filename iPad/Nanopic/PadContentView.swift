@@ -306,6 +306,7 @@ struct PadContentView: View {
             toolButton(.fill, "g")
             toolButton(.lassoFill, "l")
             toolButton(.lassoErase, "k")
+            toolButton(.text, "y")
             selectionMenu
             toolButton(.eyedropper, "i")
 
@@ -388,6 +389,7 @@ struct PadContentView: View {
         case .eyedropper: return L("タップした所の色を取る")
         case .hand: return L("表示を動かす")
         case .zoom: return L("表示を拡大・縮小する")
+        case .text: return L("タップした所に文字を入れる")
         }
     }
 

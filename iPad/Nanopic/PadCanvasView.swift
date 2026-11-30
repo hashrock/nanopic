@@ -70,6 +70,13 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     private let twoFingerTap = UITapGestureRecognizer()
     private let threeFingerTap = UITapGestureRecognizer()
     private let hover = UIHoverGestureRecognizer()
+    /// 文字ツール: 指でタップした所に入力欄を出す（Apple Pencil は touchesBegan から）
+    private let textTap = UITapGestureRecognizer()
+
+    /// 文字の入力欄と、その上に出す設定・確定のバー
+    private var textEntry: (field: PadTextField, bar: UIView, origin: CGPoint)?
+    private var textFontButton: UIButton?
+    private var textSizeLabel: UILabel?
 
     init(state: PadState) {
         self.state = state
@@ -131,6 +138,12 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         threeFingerTap.addTarget(self, action: #selector(handleRedoTap))
         addGestureRecognizer(threeFingerTap)
         twoFingerTap.require(toFail: threeFingerTap)
+
+        textTap.allowedTouchTypes = direct
+        textTap.cancelsTouchesInView = false
+        textTap.addTarget(self, action: #selector(handleTextTap(_:)))
+        addGestureRecognizer(textTap)
+        observeTool()
 
         // Apple Pencil を近づけたとき（ホバー）にブラシの大きさを見せる
         hover.addTarget(self, action: #selector(handleHover(_:)))
@@ -198,6 +211,7 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         mtkView.setNeedsDisplay()
         // 描いている間は全面を描き直さない（重くなるので）
         if action != .stroke { overlay.refresh() }
+        if textEntry != nil { updateTextAppearance() }
     }
 
     // MARK: - 表示変換
@@ -215,6 +229,7 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
 
     /// 描いている途中・選択の途中の操作を、確定せずにやめる（タブを切り替えるとき）
     func cancelInteraction() {
+        finishText(commit: true)
         pendingFinger = nil
         if action == .stroke { editor.endStroke() }
         drag = nil
@@ -448,6 +463,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
             activeTouch = t
             action = .eyedropper
             pick(vp)
+        case .text:
+            textTapped(at: cp)
         default:
             break
         }
@@ -745,4 +762,189 @@ struct CanvasRepresentable: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PadCanvasView, context: Context) {}
+}
+
+// MARK: - 文字ツール
+
+/// 文字の入力欄。Esc（ハードウェアキーボード）で取り消す
+final class PadTextField: UITextField {
+    var onEscape: (() -> Void)?
+
+    override var keyCommands: [UIKeyCommand]? {
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape))
+        esc.wantsPriorityOverSystemBehavior = true
+        return [esc]
+    }
+
+    @objc private func escape() { onEscape?() }
+}
+
+extension PadCanvasView: UITextFieldDelegate {
+    /// ツールを替えたら入力中の文字を確定する
+    fileprivate func observeTool() {
+        withObservationTracking {
+            _ = state.editor.tool
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.editor.tool != .text { self.finishText(commit: true) }
+                self.observeTool()
+            }
+        }
+    }
+
+    @objc fileprivate func handleTextTap(_ g: UITapGestureRecognizer) {
+        // 指で描く設定のときは、指のタッチも touchesBegan から来る
+        guard g.state == .ended, editor.tool == .text, !state.fingerDrawing else { return }
+        textTapped(at: g.location(in: self).applying(viewToCanvas))
+    }
+
+    /// 入力中なら確定するだけ。そうでなければその場所に入力欄を出す
+    fileprivate func textTapped(at cp: CGPoint) {
+        if textEntry != nil {
+            finishText(commit: true)
+            return
+        }
+        guard editor.canPaintOnActiveLayer else {
+            refuse(lockedMessage)
+            return
+        }
+        let field = PadTextField()
+        field.borderStyle = .none
+        field.backgroundColor = .clear
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.autocapitalizationType = .none
+        field.returnKeyType = .done
+        field.delegate = self
+        field.layer.borderWidth = 1
+        field.layer.borderColor = tintColor.withAlphaComponent(0.7).cgColor
+        field.layer.anchorPoint = .zero
+        field.onEscape = { [weak self] in self?.finishText(commit: false) }
+        field.addTarget(self, action: #selector(textChanged), for: .editingChanged)
+        let bar = makeTextBar()
+        addSubview(field)
+        addSubview(bar)
+        textEntry = (field, bar, cp)
+        updateTextAppearance()
+        field.becomeFirstResponder()
+    }
+
+    /// 入力を終える。commit なら編集レイヤーに描く
+    func finishText(commit: Bool) {
+        guard let e = textEntry else { return }
+        textEntry = nil
+        textFontButton = nil
+        textSizeLabel = nil
+        let text = e.field.text ?? ""
+        e.field.delegate = nil
+        e.field.resignFirstResponder()
+        e.field.removeFromSuperview()
+        e.bar.removeFromSuperview()
+        if commit { editor.drawText(text, at: e.origin) }
+        state.savePreferences()
+    }
+
+    @objc private func textChanged() { updateTextAppearance() }
+
+    /// 表示の倍率・回転・描画色・設定に合わせて、入力欄とバーを置き直す
+    fileprivate func updateTextAppearance() {
+        guard let e = textEntry else { return }
+        let settings = editor.textSettings
+        let ct = CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
+        let font = ct as UIFont
+        let field = e.field
+        field.font = font
+        let c = editor.mainColor
+        field.textColor = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+        let text = (field.text?.isEmpty ?? true) ? " " : (field.text ?? " ")
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + max(12, font.pointSize * 0.5)
+        // 入力欄の左上を文字の左上（描く位置）に合わせ、キャンバスの回転にも合わせる（anchorPoint は左上）
+        field.transform = .identity
+        field.bounds = CGRect(x: 0, y: 0, width: width, height: ceil(TextRasterizer.lineHeight(ct)))
+        let p = e.origin.applying(canvasToView)
+        field.center = p
+        field.transform = CGAffineTransform(rotationAngle: rotation)
+        // バーは入力欄の上（入らなければ下）に
+        let bar = e.bar
+        textFontButton?.setTitle(settings.fontFamily.isEmpty ? L("システム") : settings.fontFamily, for: .normal)
+        textSizeLabel?.text = String(format: "%.0f px", settings.size)
+        let size = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        var y = field.frame.minY - size.height - 8
+        if y < safeAreaInsets.top + 4 { y = field.frame.maxY + 8 }
+        let x = min(max(p.x, 8), max(8, bounds.width - size.width - 8))
+        bar.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    private func makeTextBar() -> UIView {
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        blur.layer.cornerRadius = 12
+        blur.clipsToBounds = true
+
+        let font = UIButton(configuration: .plain())
+        font.showsMenuAsPrimaryAction = true
+        font.menu = makeFontMenu()
+        font.titleLabel?.lineBreakMode = .byTruncatingTail
+        font.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true
+        font.accessibilityLabel = L("フォント")
+        textFontButton = font
+
+        let sizeLabel = UILabel()
+        sizeLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+        sizeLabel.textAlignment = .center
+        sizeLabel.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        textSizeLabel = sizeLabel
+
+        func button(_ symbol: String, _ label: String, prominent: Bool = false, _ action: @escaping () -> Void) -> UIButton {
+            var config: UIButton.Configuration = prominent ? .borderedProminent() : .plain()
+            config.image = UIImage(systemName: symbol)
+            let b = UIButton(configuration: config, primaryAction: UIAction { _ in action() })
+            b.accessibilityLabel = label
+            return b
+        }
+        let smaller = button("minus", L("文字を小さく")) { [weak self] in self?.stepTextSize(1 / 1.25) }
+        let larger = button("plus", L("文字を大きく")) { [weak self] in self?.stepTextSize(1.25) }
+        let cancel = button("xmark", L("キャンセル")) { [weak self] in self?.finishText(commit: false) }
+        let done = button("checkmark", L("確定"), prominent: true) { [weak self] in self?.finishText(commit: true) }
+
+        let stack = UIStackView(arrangedSubviews: [font, smaller, sizeLabel, larger, cancel, done])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 4
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        blur.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -8),
+            stack.topAnchor.constraint(equalTo: blur.contentView.topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -4),
+        ])
+        return blur
+    }
+
+    private func makeFontMenu() -> UIMenu {
+        let current = editor.textSettings.fontFamily
+        func item(_ title: String, _ family: String) -> UIAction {
+            UIAction(title: title, state: family == current ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                editor.textSettings.fontFamily = family
+                textFontButton?.menu = makeFontMenu()
+                updateTextAppearance()
+            }
+        }
+        let families = TextSettings.availableFamilies().map { item($0, $0) }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: [item(L("システム"), "")]),
+                                 UIMenu(options: .displayInline, children: families)])
+    }
+
+    private func stepTextSize(_ factor: Double) {
+        let r = TextSettings.sizeRange
+        editor.textSettings.size = min(max((editor.textSettings.size * factor).rounded(), r.lowerBound), r.upperBound)
+        updateTextAppearance()
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        finishText(commit: true)
+        return false
+    }
 }

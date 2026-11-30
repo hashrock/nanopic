@@ -68,6 +68,10 @@ struct WorkspaceView: View {
             state.savePreferences()
         }
         .onChange(of: editor.fillSettings) { _, _ in state.savePreferences() }
+        .onChange(of: editor.textSettings) { _, _ in
+            state.canvasView?.requestDisplay()
+            state.savePreferences()
+        }
     }
 }
 

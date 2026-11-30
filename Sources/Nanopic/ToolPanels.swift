@@ -15,7 +15,7 @@ struct ToolBarView: View {
     }
 
     private let groups: [[Tool]] = [
-        [.brush, .eraser, .fill, .lassoFill, .lassoErase, .eyedropper],
+        [.brush, .eraser, .fill, .lassoFill, .lassoErase, .text, .eyedropper],
         [.selectRect, .selectEllipse, .lasso, .wand],
         [.move, .transform],
         [.hand, .zoom],
@@ -97,6 +97,8 @@ struct ToolOptionsView: View {
                     Text("ドラッグでスクロール\nトラックパッド: 2本指でスクロール、ピンチでズーム、回転ジェスチャーで回転").font(.caption).foregroundStyle(.secondary)
                 case .zoom:
                     Text("左右にドラッグでズーム").font(.caption).foregroundStyle(.secondary)
+                case .text:
+                    TextOptionsView(settings: $editor.textSettings)
                 }
             }
             .padding(10)
