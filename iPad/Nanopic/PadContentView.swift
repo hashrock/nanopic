@@ -265,6 +265,11 @@ struct PadContentView: View {
                 }
                 Button { importing = .layer } label: { Label("画像をレイヤーとして読み込み…", systemImage: "photo.badge.plus") }
                 Divider()
+                Button { editor.fillSelection() } label: { Label("塗りつぶし（描画色）", systemImage: "drop.fill") }
+                    .disabled(!editor.canPaintOnActiveLayer)
+                Button { editor.lumaToAlpha() } label: { Label("輝度を透明度に変換", systemImage: "circle.lefthalf.filled") }
+                    .disabled(!editor.canPaintOnActiveLayer)
+                Divider()
                 Toggle(isOn: Binding(get: { state.fingerDrawing }, set: { state.fingerDrawing = $0 })) {
                     Label("指で描く", systemImage: "hand.point.up.left")
                 }

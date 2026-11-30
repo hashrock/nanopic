@@ -263,7 +263,7 @@ claude mcp add --transport http nanopic http://127.0.0.1:47823/mcp
 | `fill_leftovers` | 下塗りの細かい塗り残しを探し、接している色でまとめて埋める |
 | `fill` / `lasso_fill` / `fill_selection` / `stroke` / `clear` | 塗りつぶし、多角形の塗り、選択範囲の塗り、ブラシの線（設定の一時的な上書き可）、消去 |
 | `edit_palette` | パレットに色を足す・消す |
-| `adjust_color` | 色相・彩度・明度、明るさ・コントラスト |
+| `adjust_color` / `luma_to_alpha` | 色相・彩度・明度、明るさ・コントラスト。輝度を透明度に変換（線画の抽出） |
 | `add_turn` | 立体的に振り向くリグ（左右・上下の向きのパラメータ）を付ける |
 | `add_motion` | おまかせの動き（呼吸・ゆらゆら・ふわふわ・ぴょこぴょこ・なびく）を付け、タイムラインでループさせる |
 | `select` / `transform` | 選択範囲（矩形・楕円・多角形・自動選択・レイヤーから・領域から）、移動・拡大縮小・回転・反転 |

@@ -351,7 +351,7 @@ public final class Editor {
         return versionCounter
     }
 
-    private func contentChanged(_ layerID: UUID, rect: IntRect) {
+    func contentChanged(_ layerID: UUID, rect: IntRect) {
         let v = nextVersion()
         doc.modify(layerID) { $0.contentVersion = v }
         revision += 1

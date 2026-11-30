@@ -151,7 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 state.timelineSelection = []
                 return nil
             }
-            editor.clearSelectionContent()
+            // ⌥Delete は「塗りつぶし（描画色）」（メニューより先にここへ来るので、ここで振り分ける）
+            if flags == [.option] { editor.fillSelection() } else { editor.clearSelectionContent() }
             return nil
         case 123, 124, 125, 126: // 矢印: 変形中なら 1px 移動
             if let f = editor.floating {
@@ -386,6 +387,11 @@ struct AppCommands: Commands {
             Button("色相・彩度・明度...") { state.openAdjustment(.hueSaturation) }
                 .keyboardShortcut("u")
             Button("明るさ・コントラスト...") { state.openAdjustment(.brightnessContrast) }
+            Divider()
+            Button("輝度を透明度に変換") {
+                if state.adjustmentKind != nil { state.closeAdjustment(commit: false) }
+                editor.lumaToAlpha()
+            }
         }
         CommandMenu("レイヤー") {
             Button("新規ラスターレイヤー") { editor.addLayer() }

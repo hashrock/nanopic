@@ -113,4 +113,69 @@ extension Editor {
         let r = layer.tiles.contentBounds() ?? .zero
         return doc.selection.map { r.intersection($0.bounds) } ?? r
     }
+
+    /// 編集中のレイヤー（選択範囲があればその中）の輝度を透明度に変換する。
+    /// 透明ピクセルをロックしたレイヤーでは何もしない（不透明度を変える処理なので）
+    public func lumaToAlpha() {
+        commitTransform()
+        cancelAdjustment()
+        guard canPaintOnActiveLayer, let layer = doc.activeLayer, !layer.lockAlpha else { return }
+        let rect = adjustmentBounds(layer)
+        if rect.isEmpty { return }
+        checkpoint(L("輝度を透明度に変換"))
+        let g = gen
+        let sel = doc.selection
+        doc.modify(layer.id) { l in
+            let keys = l.tiles.keys.filter { !$0.rect.intersection(rect).isEmpty }
+            for key in keys {
+                LumaToAlpha.apply(tile: l.tiles.mutableTile(key, gen: g).data, key: key, selection: sel)
+            }
+            l.tiles.pruneTransparent(keys)
+        }
+        contentChanged(layer.id, rect: rect)
+    }
+}
+
+/// 輝度を透明度に変換する（白い紙に描いた線画のスキャンを透過にする）。明るいほど透明、暗いほど不透明。
+///
+/// 不透明度は 元の不透明度 ×（1 − 輝度）。色は白から引き戻した c' = (c − 輝度) / (1 − 輝度)（0 未満は 0）にする。
+/// 灰色や黒の線は黒になり（白の上に重ねると元の見た目に戻る）、色鉛筆の線は色味が残る（少し濃くなる）。
+public enum LumaToAlpha {
+    /// Rec. 601 の輝度
+    @inline(__always) public static func luma(_ c: SIMD3<Float>) -> Float {
+        simd_dot(c, SIMD3(0.299, 0.587, 0.114))
+    }
+
+    /// ストレートカラー（0...1）と不透明度を変換する
+    @inline(__always) public static func apply(_ c: SIMD3<Float>, alpha: Float) -> (color: SIMD3<Float>, alpha: Float) {
+        let k = 1 - luma(c)
+        if k <= 1e-6 { return (SIMD3(repeating: 0), 0) }
+        let col = simd_clamp((c - SIMD3(repeating: 1 - k)) / k, SIMD3(repeating: 0), SIMD3(repeating: 1))
+        return (col, alpha * k)
+    }
+
+    /// premultiplied RGBA8 のタイル（128×128）をその場で変換する。selection があればその分だけ混ぜる
+    public static func apply(tile p: UnsafeMutablePointer<UInt8>, key: TileKey, selection: SelectionMask?) {
+        let ox = key.x * kTileSize, oy = key.y * kTileSize
+        for y in 0..<kTileSize {
+            for x in 0..<kTileSize {
+                let o = (y * kTileSize + x) * 4
+                let a = p[o + 3]
+                if a == 0 { continue }
+                var m: Float = 1
+                if let selection {
+                    let gx = ox + x, gy = oy + y
+                    m = gx < selection.width && gy < selection.height ? Float(selection.value(gx, gy)) / 255 : 0
+                    if m == 0 { continue }
+                }
+                let af = Float(a) / 255
+                let src = SIMD4(Float(p[o]), Float(p[o + 1]), Float(p[o + 2]), Float(a)) / 255
+                let c = simd_clamp(SIMD3(src.x, src.y, src.z) / af, SIMD3(repeating: 0), SIMD3(repeating: 1))
+                let r = apply(c, alpha: af)
+                var out = SIMD4(r.color * r.alpha, r.alpha)
+                if m < 1 { out = src + (out - src) * m }
+                for k in 0..<4 { p[o + k] = UInt8(min(max(out[k], 0), 1) * 255 + 0.5) }
+            }
+        }
+    }
 }
