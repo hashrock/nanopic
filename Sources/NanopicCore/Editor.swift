@@ -11,7 +11,7 @@ public struct StrokePreview: Sendable {
 }
 
 public enum Tool: String, CaseIterable, Codable, Sendable {
-    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom
+    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom, text
 
     public var displayName: String {
         switch self {
@@ -29,6 +29,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .eyedropper: return L("スポイト")
         case .hand: return L("手のひら")
         case .zoom: return L("ズーム")
+        case .text: return L("文字")
         }
     }
 
@@ -51,6 +52,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .eyedropper: return "eyedropper"
         case .hand: return "hand.raised"
         case .zoom: return "magnifyingglass"
+        case .text: return "textformat"
         }
     }
 }
@@ -82,6 +84,7 @@ public final class Editor {
     public var wandSettings = FillSettings()
     public var selectionAntialias = true
     public var lassoFillAntialias = true
+    public var textSettings = TextSettings()
     public var grid = GridSettings()
     public private(set) var tips: [BrushTip] = BrushTip.builtins()
     public private(set) var floating: FloatingTransform?
@@ -293,6 +296,7 @@ public final class Editor {
         wandSettings = other.wandSettings
         selectionAntialias = other.selectionAntialias
         lassoFillAntialias = other.lassoFillAntialias
+        textSettings = other.textSettings
         grid = other.grid
         tips = other.tips
         // 変形はこの書類のものなので、変形ツールは引き継がない（引き継ぐと切り替えただけで変形が始まる）
