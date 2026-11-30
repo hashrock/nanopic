@@ -389,6 +389,170 @@ final class EditorTests: XCTestCase {
         XCTAssertTrue(ed.selectedLayerIDs.isEmpty)
     }
 
+    /// 2 枚のレイヤー（a: 左上の赤、b: 右下の青）を両方選んだ編集
+    func twoSelectedLayers(w: Int = 200, h: Int = 200) -> (Editor, UUID, UUID) {
+        let ed = Editor(width: w, height: h)
+        var doc = ed.doc
+        let a = layer("a", w: w, h: h, rect: IntRect(x: 10, y: 10, width: 20, height: 20), rgba: (255, 0, 0, 255))
+        let b = layer("b", w: w, h: h, rect: IntRect(x: 60, y: 60, width: 20, height: 20), rgba: (0, 0, 255, 255))
+        doc.layers = [a, b]
+        doc.activeLayerID = b.id
+        ed.load(doc, url: nil)
+        ed.toggleLayerSelection(a.id)
+        return (ed, a.id, b.id)
+    }
+
+    /// 複数のレイヤーを選んで移動すると全部が同じだけ動き、取り消しは 1 回で全部戻る
+    func testMultiLayerMoveAndUndoOnce() throws {
+        let (ed, a, b) = twoSelectedLayers()
+        XCTAssertTrue(ed.beginTransform())
+        let f = try XCTUnwrap(ed.floating)
+        XCTAssertEqual(Set(f.layerIDs), [a, b])
+        XCTAssertEqual(f.layerID, b, "代表は編集レイヤー")
+        XCTAssertEqual(f.sourceRect, IntRect(x: 10, y: 10, width: 70, height: 70), "枠は全部をまとめた範囲")
+        var p = TransformParams(); p.tx = 100
+        ed.updateTransform(p)
+        // 確定前のプレビューでも両方動いて見える
+        let shown = Compositor.compositeFull(ed.doc, options: ed.compositeOptions())
+        XCTAssertEqual(px(shown, 200, 120, 20)[0], 255)
+        XCTAssertEqual(px(shown, 200, 170, 70)[2], 255)
+        XCTAssertEqual(px(shown, 200, 20, 20)[3], 0)
+        ed.commitTransform()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).3, 0)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(120, 20).0, 255)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).3, 0)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(170, 70).2, 255)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(170, 70).3, 0, "レイヤーの中身は混ざらない")
+        XCTAssertEqual(ed.undoLabel, L("変形"))
+        ed.undo()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 255)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).2, 255)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(120, 20).3, 0)
+        XCTAssertFalse(ed.canUndo, "1 回で全部戻る")
+    }
+
+    /// 拡大は全部をまとめた枠の中心を基準にする（左右反転なら並びも入れ替わる）
+    func testMultiLayerFlipUsesSharedFrame() {
+        let (ed, a, b) = twoSelectedLayers()
+        XCTAssertTrue(ed.beginTransform())
+        var p = TransformParams(); p.sx = -1
+        ed.updateTransform(p)
+        ed.commitTransform()
+        // 枠は x: 10..<80。a(10..<30) は 60..<80 へ、b(60..<80) は 10..<30 へ
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(70, 20).0, 255)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).3, 0)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(20, 70).2, 255)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).3, 0)
+    }
+
+    /// 選択範囲があれば、どのレイヤーもその中だけを持ち上げる（単一レイヤーと同じ）
+    func testMultiLayerMoveRespectsSelection() {
+        let (ed, a, b) = twoSelectedLayers()
+        ed.select(path: CGPath(rect: CGRect(x: 0, y: 0, width: 20, height: 200), transform: nil), op: .replace)
+        XCTAssertTrue(ed.beginTransform())
+        XCTAssertEqual(ed.floating?.layerIDs, [a], "選択範囲の中が空のレイヤーは持ち上げない")
+        var p = TransformParams(); p.ty = 100
+        ed.updateTransform(p)
+        ed.commitTransform()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(15, 115).0, 255)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(25, 15).0, 255, "選択外は残る")
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).2, 255)
+        XCTAssertEqual(ed.doc.selection?.value(10, 150), 255, "選択範囲も一緒に動く")
+    }
+
+    /// ロック・非表示のレイヤーは動かさない。フォルダーを選べば中のレイヤーが動く
+    func testMultiLayerTargetsSkipLockedAndExpandFolders() {
+        let (ed, a, b) = twoSelectedLayers()
+        ed.setLayerProperty(a, label: "lock") { $0.locked = true }
+        XCTAssertEqual(ed.editableTargetLayerIDs(), [b])
+        ed.setLayerProperty(a, label: "unlock") { $0.locked = false }
+        ed.setLayerProperty(b, label: "hide") { $0.visible = false }
+        XCTAssertEqual(ed.editableTargetLayerIDs(), [a])
+        ed.setLayerProperty(b, label: "show") { $0.visible = true }
+        ed.groupSelectedLayers()
+        let folder = ed.doc.layers[0].id
+        ed.setActiveLayer(folder)
+        XCTAssertEqual(ed.editableTargetLayerIDs(), [a, b])
+        XCTAssertEqual(ed.editableTargetLayerIDs(expandFolders: false), [])
+        XCTAssertTrue(ed.beginTransform())
+        XCTAssertEqual(ed.floating?.layerIDs, [a, b])
+    }
+
+    /// 色調補正は選んだレイヤーすべてにかかり、取り消しは 1 回
+    func testMultiLayerAdjustment() {
+        let (ed, a, b) = twoSelectedLayers()
+        XCTAssertTrue(ed.previewAdjustment(ColorAdjustment(hue: 180)))
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 255, "プレビュー中は中身を変えない")
+        let shown = Compositor.compositeFull(ed.doc, options: ed.compositeOptions())
+        XCTAssertEqual(px(shown, 200, 20, 20)[1], 255, "赤 → シアン")
+        XCTAssertEqual(px(shown, 200, 70, 70)[0], 255, "青 → 黄")
+        ed.commitAdjustment()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 0)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).0, 255)
+        ed.undo()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 255)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).2, 255)
+        XCTAssertFalse(ed.canUndo)
+    }
+
+    /// 不透明度・ロック・表示・消去・複製を選んだレイヤーすべてに
+    func testMultiLayerPropertiesVisibilityClearDuplicate() {
+        let (ed, a, b) = twoSelectedLayers()
+        // スライダーのドラッグは 1 つの操作にまとまる
+        ed.setTargetLayersProperty(label: L("不透明度"), coalesce: true) { $0.opacity = 0.8 }
+        ed.setTargetLayersProperty(label: L("不透明度"), coalesce: true) { $0.opacity = 0.5 }
+        XCTAssertEqual(ed.doc.node(a)!.opacity, 0.5)
+        XCTAssertEqual(ed.doc.node(b)!.opacity, 0.5)
+        ed.undo()
+        XCTAssertEqual(ed.doc.node(a)!.opacity, 1)
+        XCTAssertEqual(ed.doc.node(b)!.opacity, 1)
+        XCTAssertFalse(ed.canUndo)
+        // 選択中の行の目を押すと全部が同じ状態になる
+        ed.toggleVisibility(a)
+        XCTAssertFalse(ed.doc.node(a)!.visible)
+        XCTAssertFalse(ed.doc.node(b)!.visible)
+        ed.undo()
+        XCTAssertTrue(ed.doc.node(a)!.visible && ed.doc.node(b)!.visible)
+        // 選んでいない行の目はその行だけ
+        ed.addLayer()
+        let c = ed.doc.activeLayerID!
+        ed.setActiveLayer(b)
+        ed.toggleLayerSelection(a)
+        ed.toggleVisibility(c)
+        XCTAssertFalse(ed.doc.node(c)!.visible)
+        XCTAssertTrue(ed.doc.node(a)!.visible && ed.doc.node(b)!.visible)
+        // 消去は両方から
+        ed.clearSelectionContent()
+        XCTAssertTrue(ed.doc.node(a)!.tiles.keys.isEmpty)
+        XCTAssertTrue(ed.doc.node(b)!.tiles.keys.isEmpty)
+        ed.undo()
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 255)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(70, 70).2, 255)
+        // 複製: それぞれのすぐ上に作り、複製したものを選ぶ
+        ed.duplicateSelectedLayers()
+        XCTAssertEqual(ed.doc.layers.count, 5)
+        XCTAssertEqual(ed.doc.layers[0].id, a)
+        XCTAssertEqual(ed.doc.layers[2].id, b)
+        XCTAssertEqual(ed.doc.activeLayerID, ed.doc.layers[3].id)
+        XCTAssertEqual(ed.selectedLayerIDs, [ed.doc.layers[1].id])
+        ed.undo()
+        XCTAssertEqual(ed.doc.layers.map(\.id), [a, b, c])
+    }
+
+    /// 移動の途中で選ぶレイヤーを変えたら、それまでの分を確定する
+    func testChangingLayerSelectionCommitsFloating() {
+        let (ed, a, b) = twoSelectedLayers()
+        ed.toggleLayerSelection(a)
+        XCTAssertTrue(ed.beginTransform())
+        XCTAssertEqual(ed.floating?.layerIDs, [b])
+        var p = TransformParams(); p.tx = 50
+        ed.updateTransform(p)
+        ed.toggleLayerSelection(a)
+        XCTAssertNil(ed.floating)
+        XCTAssertEqual(ed.doc.node(b)!.tiles.pixel(120, 70).2, 255)
+        XCTAssertEqual(ed.doc.node(a)!.tiles.pixel(20, 20).0, 255)
+    }
+
     /// 選択範囲の移動を繰り返しても、移動先にあった画素を巻き込まない
     func testRepeatedMoveKeepsFloating() {
         let w = 300, h = 100

@@ -16,7 +16,8 @@ enum AdjustmentKind: String, Identifiable {
 extension AppState {
     /// 補正パネルを開く（描けないレイヤーなら開かない）
     func openAdjustment(_ kind: AdjustmentKind) {
-        guard editor.canPaintOnActiveLayer else {
+        // 複数のレイヤーを選んでいれば、描けるもの全部に補正をかける
+        guard editor.canEditTargetLayers else {
             NSSound.beep()
             return
         }

@@ -92,7 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return e
         }
         if flags == [.command, .option] && e.keyCode == 5 { // ⌘⌥G: クリッピング
-            if let id = editor.activeLayerID { editor.setLayerProperty(id, label: L("クリッピング")) { $0.clipping.toggle() } }
+            if let l = editor.doc.activeLayer {
+                let v = !l.clipping
+                editor.setTargetLayersProperty(label: L("クリッピング")) { $0.clipping = v }
+            }
             return nil
         }
         // ⌥⌘T: リグモードの入り切り（メニューのショートカットが効かないことがあるので、ここでも受ける）
@@ -393,7 +396,7 @@ struct AppCommands: Commands {
                 .disabled(!state.timelineOpen || state.mode == .rig)
             Button("フォルダーを作成してレイヤーを挿入") { editor.groupSelectedLayers() }
                 .keyboardShortcut("g")
-            Button("レイヤーを複製") { editor.duplicateActiveLayer() }
+            Button("レイヤーを複製") { editor.duplicateSelectedLayers() }
                 .keyboardShortcut("j")
             Button("下のレイヤーに結合") { editor.mergeDown() }
                 .keyboardShortcut("e")
@@ -409,14 +412,23 @@ struct AppCommands: Commands {
                 .disabled(editor.activeLayerID == nil)
             Divider()
             Button("下のレイヤーでクリッピング") {
-                if let id = editor.activeLayerID { editor.setLayerProperty(id, label: L("クリッピング")) { $0.clipping.toggle() } }
+                if let l = editor.doc.activeLayer {
+                    let v = !l.clipping
+                    editor.setTargetLayersProperty(label: L("クリッピング")) { $0.clipping = v }
+                }
             }
             .keyboardShortcut("g", modifiers: [.command, .option])
             Button("透明ピクセルをロック") {
-                if let id = editor.activeLayerID { editor.setLayerProperty(id, label: L("透明ピクセルをロック")) { $0.lockAlpha.toggle() } }
+                if let l = editor.doc.activeLayer {
+                    let v = !l.lockAlpha
+                    editor.setTargetLayersProperty(label: L("透明ピクセルをロック")) { if !$0.isFolder { $0.lockAlpha = v } }
+                }
             }
             Button("参照レイヤーに設定") {
-                if let id = editor.activeLayerID { editor.setLayerProperty(id, label: L("参照レイヤー")) { $0.isReference.toggle() } }
+                if let l = editor.doc.activeLayer {
+                    let v = !l.isReference
+                    editor.setTargetLayersProperty(label: L("参照レイヤー")) { $0.isReference = v }
+                }
             }
             Divider()
             Button("レイヤーを上へ") { editor.moveActiveLayer(up: true) }

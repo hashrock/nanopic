@@ -69,23 +69,29 @@ struct LayerPanel: View {
                         .font(.caption.monospacedDigit())
                         .frame(width: 36, alignment: .trailing)
                 }
+                // 複数のレイヤーを選んでいれば、不透明度・合成モード・ロックなどは全部に効く
                 Slider(value: Binding(get: { layer.opacity }, set: { v in
-                    editor.setLayerProperty(layer.id, label: L("不透明度"), coalesce: true) { $0.opacity = (v * 100).rounded() / 100 }
+                    editor.setTargetLayersProperty(label: L("不透明度"), coalesce: true) { $0.opacity = (v * 100).rounded() / 100 }
                 }), in: 0...1)
                 .controlSize(.small)
                 HStack(spacing: 4) {
+                    // 切り替えは編集レイヤーの逆の状態に揃える（ばらばらに反転しない）
                     toggleButton("paperclip", "下のレイヤーでクリッピング (⌘⌥G)", layer.clipping) {
-                        editor.setLayerProperty(layer.id, label: L("クリッピング")) { $0.clipping.toggle() }
+                        let v = !layer.clipping
+                        editor.setTargetLayersProperty(label: L("クリッピング")) { $0.clipping = v }
                     }
                     toggleButton("checkerboard.rectangle", "透明ピクセルをロック", layer.lockAlpha) {
-                        editor.setLayerProperty(layer.id, label: L("透明ピクセルをロック")) { $0.lockAlpha.toggle() }
+                        let v = !layer.lockAlpha
+                        editor.setTargetLayersProperty(label: L("透明ピクセルをロック")) { if !$0.isFolder { $0.lockAlpha = v } }
                     }
                     .disabled(layer.isFolder)
                     toggleButton("lock", "レイヤーをロック", layer.locked) {
-                        editor.setLayerProperty(layer.id, label: L("レイヤーをロック")) { $0.locked.toggle() }
+                        let v = !layer.locked
+                        editor.setTargetLayersProperty(label: L("レイヤーをロック")) { $0.locked = v }
                     }
                     toggleButton("scope", "参照レイヤーに設定", layer.isReference) {
-                        editor.setLayerProperty(layer.id, label: L("参照レイヤー")) { $0.isReference.toggle() }
+                        let v = !layer.isReference
+                        editor.setTargetLayersProperty(label: L("参照レイヤー")) { $0.isReference = v }
                     }
                     Spacer()
                 }
@@ -94,7 +100,8 @@ struct LayerPanel: View {
     }
 
     private func setBlend(_ layer: LayerNode, _ m: NanopicCore.BlendMode) {
-        editor.setLayerProperty(layer.id, label: L("合成モード")) { $0.blendMode = m }
+        // 「通過」はフォルダーにしか使えないので、選択中のラスターレイヤーには付けない
+        editor.setTargetLayersProperty(label: L("合成モード")) { if m != .passThrough || $0.isFolder { $0.blendMode = m } }
     }
 
     private func toggleButton(_ symbol: String, _ help: LocalizedStringKey, _ on: Bool, action: @escaping () -> Void) -> some View {
@@ -130,7 +137,7 @@ struct LayerPanel: View {
         HStack(spacing: 2) {
             iconButton("doc.badge.plus", "新規ラスターレイヤー (⇧⌘N)") { editor.addLayer() }
             iconButton("folder.badge.plus", "新規レイヤーフォルダー") { editor.addFolder() }
-            iconButton("plus.square.on.square", "レイヤーを複製") { editor.duplicateActiveLayer() }
+            iconButton("plus.square.on.square", "レイヤーを複製") { editor.duplicateSelectedLayers() }
             iconButton("arrow.down.to.line", "下のレイヤーに結合 (⌘E)") { editor.mergeDown() }
             Spacer()
             iconButton("arrow.up", "上へ移動") { editor.moveActiveLayer(up: true) }
@@ -411,7 +418,7 @@ struct LayerRowView: View, Equatable {
             .onChanged { v in actions.drag.update(dragging: m.id, location: v.location) }
             .onEnded { _ in actions.drag.finish(editor: editor) })
         .contextMenu {
-            Button("複製") { editor.setActiveLayer(m.id); editor.duplicateActiveLayer() }
+            Button("複製") { targetThis(); editor.duplicateSelectedLayers() }
             Button("下のレイヤーに結合") { editor.setActiveLayer(m.id); editor.mergeDown() }
             Button("フォルダーを作成して挿入") { targetThis(); editor.groupSelectedLayers() }
             if m.isFolder {

@@ -349,6 +349,10 @@ struct TransformOptionsView: View {
                     Text(LFormat("回転: %.1f°", p.rotation * 180 / .pi))
                 }
                 .font(.caption.monospacedDigit())
+                if f.layerIDs.count > 1 {
+                    Text(L("\(f.layerIDs.count) 枚のレイヤーをまとめて変形中"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Button("左右反転") {
                         var q = p; q.sx = -q.sx; editor.updateTransform(q)

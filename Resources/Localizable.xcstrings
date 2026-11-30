@@ -188,6 +188,50 @@
         }
       }
     },
+    "%lld 枚のレイヤーをまとめて変形中" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Transforming %lld layer together"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Transforming %lld layers together"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld 枚を選択中" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld layer selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld layers selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "4K（横）" : {
       "localizations" : {
         "en" : {
@@ -486,6 +530,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Key Here (Current Visibility)"
+          }
+        }
+      }
+    },
+    "ここまでを選択" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Up to Here"
           }
         }
       }
