@@ -4229,6 +4229,26 @@
         }
       }
     },
+    "選択ツール" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selection Tool"
+          }
+        }
+      }
+    },
+    "長押しで選択ツールの種類と選択範囲の操作を選ぶ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long-press to choose the selection tool type and selection actions"
+          }
+        }
+      }
+    },
     "矩形選択" : {
       "localizations" : {
         "en" : {
