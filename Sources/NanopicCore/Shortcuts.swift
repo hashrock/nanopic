@@ -61,6 +61,7 @@ public struct ShortcutMap: Codable, Equatable, Sendable {
         .init(KeyChord("i"), .tool(.eyedropper)),
         .init(KeyChord("h"), .tool(.hand)),
         .init(KeyChord("z"), .tool(.zoom)),
+        .init(KeyChord("t"), .tool(.text)),
     ])
 
     public func target(for chord: KeyChord) -> ShortcutTarget? {
@@ -80,6 +81,15 @@ public struct ShortcutMap: Codable, Equatable, Sendable {
         guard !Self.reserved.contains(chord) else { return }
         bindings.removeAll { $0.chord == chord }
         bindings.append(ShortcutBinding(chord, target))
+    }
+
+    /// 後から足した機能の既定のキーを足す（その機能にまだ割り当てがなく、キーが空いているときだけ）
+    public mutating func addDefaults(for targets: [ShortcutTarget]) {
+        for t in targets where chords(for: t).isEmpty {
+            for chord in Self.defaults.chords(for: t) where target(for: chord) == nil {
+                bindings.append(ShortcutBinding(chord, t))
+            }
+        }
     }
 
     /// 存在しないブラシへの割り当てを除く

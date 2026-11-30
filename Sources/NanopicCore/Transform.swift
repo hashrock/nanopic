@@ -11,14 +11,24 @@ public struct TransformParams: Equatable, Sendable {
     public init() {}
 }
 
-/// 選択範囲（またはレイヤー全体）を持ち上げて変形中の状態
+/// 選択範囲（またはレイヤー全体）を持ち上げて変形中の状態。
+/// 複数のレイヤーを持ち上げたときは、全部をまとめた範囲を 1 つの枠として同じように動かす
 public final class FloatingTransform: @unchecked Sendable {
+    /// 持ち上げた 1 枚分
+    struct Piece {
+        let layerID: UUID
+        /// sourceRect サイズの premultiplied RGBA8
+        let pixels: [UInt8]
+        /// 持ち上げた部分を取り除いたレイヤーのタイル
+        let baseTiles: TileMap
+    }
+
+    /// 代表のレイヤー（編集レイヤー。いなければ一番下）
     public let layerID: UUID
+    /// 持ち上げたレイヤー（下から順）
+    public var layerIDs: [UUID] { pieces.map(\.layerID) }
     public let sourceRect: IntRect
-    /// sourceRect サイズの premultiplied RGBA8
-    let pixels: [UInt8]
-    /// 持ち上げた部分を取り除いたレイヤーのタイル
-    let baseTiles: TileMap
+    let pieces: [Piece]
     public let originalSelection: SelectionMask?
     public var params = TransformParams()
     /// フローティング中の移動・変形の履歴（Undo 用）
@@ -51,22 +61,32 @@ public final class FloatingTransform: @unchecked Sendable {
             .intersection(IntRect(x: 0, y: 0, width: docWidth, height: docHeight))
     }
 
-    public init?(layer: LayerNode, selection: SelectionMask?, docWidth: Int, docHeight: Int) {
-        guard layer.kind == .raster else { return nil }
-        self.layerID = layer.id
+    public convenience init?(layer: LayerNode, selection: SelectionMask?, docWidth: Int, docHeight: Int) {
+        self.init(layers: [layer], primary: layer.id, selection: selection, docWidth: docWidth, docHeight: docHeight)
+    }
+
+    /// layers（下から順）を持ち上げる。どれも空なら nil。中身のないレイヤーは持ち上げない
+    public init?(layers: [LayerNode], primary: UUID?, selection: SelectionMask?, docWidth: Int, docHeight: Int) {
+        let rasters = layers.filter { $0.kind == .raster }
+        var bounds = IntRect.zero
+        var lifted: [LayerNode] = []
+        for layer in rasters {
+            guard let cb = layer.tiles.contentBounds() else { continue }
+            let b = selection.map { $0.bounds.intersection(cb) } ?? cb
+            if b.isEmpty { continue }
+            bounds = bounds.union(b)
+            lifted.append(layer)
+        }
+        if bounds.isEmpty || lifted.isEmpty { return nil }
         self.docWidth = docWidth
         self.docHeight = docHeight
         self.originalSelection = selection
-        let bounds: IntRect
-        if let selection {
-            guard let cb = layer.tiles.contentBounds() else { return nil }
-            bounds = selection.bounds.intersection(cb)
-        } else {
-            guard let cb = layer.tiles.contentBounds() else { return nil }
-            bounds = cb
-        }
-        if bounds.isEmpty { return nil }
         sourceRect = bounds
+        pieces = lifted.map { Self.lift($0, bounds: bounds, selection: selection) }
+        layerID = lifted.first { $0.id == primary }?.id ?? lifted[0].id
+    }
+
+    private static func lift(_ layer: LayerNode, bounds: IntRect, selection: SelectionMask?) -> Piece {
         var px = [UInt8](repeating: 0, count: bounds.width * bounds.height * 4)
         var base = layer.tiles
         px.withUnsafeMutableBufferPointer { p in
@@ -95,13 +115,27 @@ public final class FloatingTransform: @unchecked Sendable {
         } else {
             base.pruneTransparent(bounds.tileKeys)
         }
-        pixels = px
-        baseTiles = base
+        return Piece(layerID: layer.id, pixels: px, baseTiles: base)
+    }
+
+    private func piece(_ id: UUID) -> Piece? {
+        pieces.first { $0.layerID == id }
+    }
+
+    /// 持ち上げた部分を取り除いたレイヤーのタイル
+    func baseTiles(of id: UUID) -> TileMap? {
+        piece(id)?.baseTiles
+    }
+
+    /// 代表のレイヤーの base + 変形後の画像をタイル単位で描画
+    public func renderTile(key: TileKey, out: UnsafeMutablePointer<UInt8>) -> Bool {
+        renderTile(layerID: layerID, key: key, out: out)
     }
 
     /// base + 変形後の画像をタイル単位で描画
-    public func renderTile(key: TileKey, out: UnsafeMutablePointer<UInt8>) -> Bool {
-        let base = baseTiles[key]
+    public func renderTile(layerID id: UUID, key: TileKey, out: UnsafeMutablePointer<UInt8>) -> Bool {
+        guard let piece = piece(id) else { return false }
+        let base = piece.baseTiles[key]
         if let base {
             out.update(from: base.data, count: kTilePixelCount * 4)
         } else {
@@ -116,7 +150,7 @@ public final class FloatingTransform: @unchecked Sendable {
         let a = Float(inv.a), b = Float(inv.b), c = Float(inv.c), d = Float(inv.d)
         let tx = Float(inv.tx) - Float(sourceRect.x) - 0.5, ty = Float(inv.ty) - Float(sourceRect.y) - 0.5
         var wrote = base != nil
-        pixels.withUnsafeBufferPointer { pp in
+        piece.pixels.withUnsafeBufferPointer { pp in
             let src = pp.baseAddress!
             @inline(__always) func at(_ x: Int, _ y: Int) -> RGBA {
                 if x < 0 || y < 0 || x >= sw || y >= sh { return .zero }
@@ -150,13 +184,18 @@ public final class FloatingTransform: @unchecked Sendable {
         return wrote
     }
 
-    /// 確定後のタイルマップ
+    /// 確定後のタイルマップ（代表のレイヤー）
     public func resultTiles(gen: Int) -> TileMap {
-        var map = baseTiles
+        resultTiles(layerID: layerID, gen: gen) ?? TileMap()
+    }
+
+    /// 確定後のタイルマップ
+    public func resultTiles(layerID id: UUID, gen: Int) -> TileMap? {
+        guard var map = piece(id)?.baseTiles else { return nil }
         let full = IntRect(x: 0, y: 0, width: docWidth, height: docHeight)
         for key in destBounds.intersection(full).tileKeys {
             let t = Tile(gen: gen)
-            if renderTile(key: key, out: t.data), !t.isTransparent {
+            if renderTile(layerID: id, key: key, out: t.data), !t.isTransparent {
                 map.set(key, t)
             } else {
                 map.set(key, nil)

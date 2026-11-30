@@ -212,6 +212,9 @@ public final class AgentToolbox {
             tool("lasso_fill") { [unowned self] a in
                 try lassoFill(a)
             },
+            tool("draw_text") { [unowned self] a in
+                try drawText(a)
+            },
             tool("stroke") { [unowned self] a in
                 try stroke(a)
             },
@@ -642,6 +645,32 @@ public final class AgentToolbox {
         return [.text(erase ? "消しました" : "塗りました")]
     }
 
+    private func drawText(_ a: AgentArgs) throws -> [AgentContent] {
+        let lid = try useLayer(a, paint: true)
+        let text = try a.requireString("text")
+        var s = editor.textSettings
+        if let f = try a.string("font") { s.fontFamily = f }
+        if let v = try a.double("size") {
+            guard TextSettings.sizeRange.contains(v) else { throw AgentError("size は \(Int(TextSettings.sizeRange.lowerBound))〜\(Int(TextSettings.sizeRange.upperBound))") }
+            s.size = v
+        }
+        if let v = try a.bool("antialias") { s.antialias = v }
+        guard let x = try a.double("x"), let y = try a.double("y") else { throw AgentError("x と y を指定してください") }
+        let (mask, bounds) = TextRasterizer.mask(text, settings: s, origin: CGPoint(x: x, y: y))
+        let visible = bounds.intersection(editor.doc.bounds)
+        guard !visible.isEmpty else { return [.text("描けませんでした（空の文字列か、キャンバスの外です）")] }
+        let w = bounds.width
+        // 非表示のレイヤー（layer_id で明示したとき）にも描けるよう、編集レイヤーの判定は useLayer に任せて直接塗る
+        editor.paintMasks([Editor.MaskPaint(bounds: bounds, color: try a.color("color") ?? editor.mainColor) { px, py in
+            mask[(py - bounds.minY) * w + (px - bounds.minX)]
+        }], layerID: lid, label: "文字入れ")
+        var out: [String: Any] = ["bounds": Self.rectJSON(visible)]
+        if !s.fontFamily.isEmpty, !TextSettings.availableFamilies().contains(s.fontFamily) {
+            out["warning"] = "フォント \(s.fontFamily) が見つからないので、システムのフォントで描きました"
+        }
+        return [.text(json(out))]
+    }
+
     private func stroke(_ a: AgentArgs) throws -> [AgentContent] {
         let lid = try useLayer(a, paint: true)
         var pts = try a.points("points")
@@ -887,6 +916,12 @@ extension AgentToolbox {
                 editor.previewAdjustment(adj)
                 editor.commitAdjustment()
                 return [.text("補正しました")]
+            },
+            tool("luma_to_alpha") { [unowned self] a in
+                let lid = try useLayer(a, paint: true)
+                if editor.doc.node(lid)?.lockAlpha == true { throw AgentError("透明ピクセルをロックしたレイヤーは変換できません") }
+                editor.lumaToAlpha()
+                return [.text("輝度を透明度に変換しました")]
             },
             tool("timeline") { [unowned self] a in
                 editor.setTimeline(fps: try a.int("fps"), frameCount: try a.int("frame_count"), loop: try a.bool("loop"))

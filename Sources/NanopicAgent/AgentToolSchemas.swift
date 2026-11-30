@@ -292,6 +292,48 @@ let coreToolSchemas = ##"""
       "type": "object"
     }
   },
+  "draw_text": {
+    "description": "文字を描く（ラスターにして編集レイヤーに塗る。取り消しは 1 回分）。x, y は 1 行目の左上。改行（\\n）で複数行。選択範囲があればその中だけ。",
+    "inputSchema": {
+      "properties": {
+        "antialias": {
+          "description": "既定 true",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "\"#RRGGBB\"。省略すると現在の描画色",
+          "type": "string"
+        },
+        "font": {
+          "description": "フォントのファミリー名（例: \"Hiragino Sans\"）。省略すると文字ツールの設定、空文字ならシステムのフォント",
+          "type": "string"
+        },
+        "layer_id": {
+          "description": "対象のレイヤー ID。省略すると編集中のレイヤー",
+          "type": "string"
+        },
+        "size": {
+          "description": "文字の大きさ（px）。省略すると文字ツールの設定",
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    }
+  },
   "duplicate_layer": {
     "description": "レイヤーを複製する。",
     "inputSchema": {
@@ -613,6 +655,19 @@ let coreToolSchemas = ##"""
       "properties": {
         "detail": {
           "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  "luma_to_alpha": {
+    "description": "輝度を透明度に変換する: レイヤー（選択範囲があればその中）の明るい所を透明に、暗い所を不透明にする。白い紙の線画スキャンを透過にするときに。灰色や黒の線は黒に、色の付いた線は色が残る。",
+    "inputSchema": {
+      "properties": {
+        "layer_id": {
+          "description": "対象のレイヤー ID。省略すると編集中のレイヤー",
+          "type": "string"
         }
       },
       "required": [],

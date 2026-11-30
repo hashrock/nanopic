@@ -20,7 +20,19 @@ extension Editor {
     }
 
     /// 目のアイコンの操作。スイッチフォルダーの子なら、その子に切り替える（表示中の子は隠せない）
+    /// 選択中のレイヤーの目を押したら、選択中のレイヤーすべてを同じように切り替える（スイッチフォルダーの子は除く）
     public func toggleVisibility(_ id: UUID) {
+        let ids = targetLayerIDs
+        if ids.count > 1, isLayerSelected(id), !isInSwitch(id), let n = doc.node(id) {
+            let v = !n.visible
+            checkpoint(L("表示切替"))
+            for t in ids where !isInSwitch(t) {
+                doc.modify(t) { $0.visible = v }
+                autoKey(t)
+            }
+            structureChanged()
+            return
+        }
         if isInSwitch(id) {
             showSwitchChild(id)
         } else {

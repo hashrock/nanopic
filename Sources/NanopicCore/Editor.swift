@@ -11,7 +11,7 @@ public struct StrokePreview: Sendable {
 }
 
 public enum Tool: String, CaseIterable, Codable, Sendable {
-    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom
+    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom, text
 
     public var displayName: String {
         switch self {
@@ -29,6 +29,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .eyedropper: return L("スポイト")
         case .hand: return L("手のひら")
         case .zoom: return L("ズーム")
+        case .text: return L("文字")
         }
     }
 
@@ -51,6 +52,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .eyedropper: return "eyedropper"
         case .hand: return "hand.raised"
         case .zoom: return "magnifyingglass"
+        case .text: return "textformat"
         }
     }
 }
@@ -82,11 +84,12 @@ public final class Editor {
     public var wandSettings = FillSettings()
     public var selectionAntialias = true
     public var lassoFillAntialias = true
+    public var textSettings = TextSettings()
     public var grid = GridSettings()
     public private(set) var tips: [BrushTip] = BrushTip.builtins()
     public private(set) var floating: FloatingTransform?
-    /// 色調補正のプレビュー中（確定するまでレイヤーの中身は変えず、表示だけに補正をかける）
-    public private(set) var adjustment: (layerID: UUID, value: ColorAdjustment)?
+    /// 色調補正のプレビュー中（確定するまでレイヤーの中身は変えず、表示だけに補正をかける）。複数レイヤーを選んでいれば全部に
+    public private(set) var adjustment: (layerIDs: [UUID], value: ColorAdjustment)?
     public var fileURL: URL?
     /// PSD の隣に置くサイドカー（作品.nanopic）の中身
     public var sidecar = Sidecar()
@@ -293,6 +296,7 @@ public final class Editor {
         wandSettings = other.wandSettings
         selectionAntialias = other.selectionAntialias
         lassoFillAntialias = other.lassoFillAntialias
+        textSettings = other.textSettings
         grid = other.grid
         tips = other.tips
         // 変形はこの書類のものなので、変形ツールは引き継がない（引き継ぐと切り替えただけで変形が始まる）
@@ -351,7 +355,7 @@ public final class Editor {
         return versionCounter
     }
 
-    private func contentChanged(_ layerID: UUID, rect: IntRect) {
+    func contentChanged(_ layerID: UUID, rect: IntRect) {
         let v = nextVersion()
         doc.modify(layerID) { $0.contentVersion = v }
         revision += 1
@@ -369,17 +373,19 @@ public final class Editor {
                 buf.apply(key: key, src: src, out: out, mode: mode, selection: sel)
             }
         } else if let f = floating {
-            o.overrideLayerID = f.layerID
-            o.overrideTile = { key, _, out in
-                f.renderTile(key: key, out: out)
+            for id in f.layerIDs {
+                o.overrideTiles[id] = { key, _, out in
+                    f.renderTile(layerID: id, key: key, out: out)
+                }
             }
-        } else if let (lid, adj) = adjustment {
+        } else if let (ids, adj) = adjustment {
             let sel = doc.selection
-            o.overrideLayerID = lid
-            o.overrideTile = { key, src, out in
-                guard let src else { return false }
-                adj.apply(tile: src, out: out, key: key, selection: sel)
-                return true
+            for id in ids {
+                o.overrideTiles[id] = { key, src, out in
+                    guard let src else { return false }
+                    adj.apply(tile: src, out: out, key: key, selection: sel)
+                    return true
+                }
             }
         }
         return o
@@ -729,12 +735,15 @@ public final class Editor {
             deleteFloatingContent()
             return
         }
-        guard canPaintOnActiveLayer, let layer = doc.activeLayer else { return }
+        // 複数のレイヤーを選んでいれば、描けるものすべてを消す（フォルダーは中まで消さない）
+        let ids = editableTargetLayerIDs(expandFolders: false)
+        guard !ids.isEmpty else { return }
         checkpoint(L("消去"))
         let g = gen
         let sel = doc.selection
         let rect = sel?.bounds ?? doc.bounds
-        doc.modify(layer.id) { l in
+        for id in ids {
+            doc.modify(id) { l in
             guard let sel else {
                 l.tiles.removeAll()
                 return
@@ -753,8 +762,9 @@ public final class Editor {
                 }
             }
             l.tiles.pruneTransparent(rect.tileKeys)
+            }
+            contentChanged(id, rect: rect)
         }
-        contentChanged(layer.id, rect: rect)
     }
 
     // MARK: - 変形
@@ -763,8 +773,11 @@ public final class Editor {
     public func beginTransform() -> Bool {
         if floating != nil { return true }
         if isStroking { endStroke() }
-        guard canPaintOnActiveLayer, let layer = doc.activeLayer,
-              let f = FloatingTransform(layer: layer, selection: doc.selection, docWidth: doc.width, docHeight: doc.height)
+        // 複数のレイヤーを選んでいれば、まとめて 1 つの枠で持ち上げる（フォルダーは中のレイヤーを）
+        let layers = editableTargetLayerIDs().compactMap { doc.node($0) }
+        guard !layers.isEmpty,
+              let f = FloatingTransform(layers: layers, primary: doc.activeLayerID, selection: doc.selection,
+                                        docWidth: doc.width, docHeight: doc.height)
         else { return false }
         floating = f
         markDirty(f.sourceRect)
@@ -782,11 +795,14 @@ public final class Editor {
         guard let f = floating else { return }
         floating = nil
         checkpoint(L("消去"))
-        doc.modify(f.layerID) { $0.tiles = f.baseTiles }
+        for id in f.layerIDs {
+            guard let base = f.baseTiles(of: id) else { continue }
+            doc.modify(id) { $0.tiles = base }
+        }
         if f.originalSelection != nil {
             doc.selection = f.transformedSelection
         }
-        contentChanged(f.layerID, rect: f.sourceRect.union(f.destBounds))
+        for id in f.layerIDs { contentChanged(id, rect: f.sourceRect.union(f.destBounds)) }
     }
 
     public func updateTransform(_ params: TransformParams) {
@@ -805,12 +821,14 @@ public final class Editor {
             return
         }
         checkpoint(L("変形"))
-        let tiles = f.resultTiles(gen: gen)
-        doc.modify(f.layerID) { $0.tiles = tiles }
+        for id in f.layerIDs {
+            guard let tiles = f.resultTiles(layerID: id, gen: gen) else { continue }
+            doc.modify(id) { $0.tiles = tiles }
+        }
         if f.originalSelection != nil {
             doc.selection = f.transformedSelection
         }
-        contentChanged(f.layerID, rect: f.sourceRect.union(f.destBounds))
+        for id in f.layerIDs { contentChanged(id, rect: f.sourceRect.union(f.destBounds)) }
     }
 
     public func cancelTransform() {
@@ -822,42 +840,53 @@ public final class Editor {
 
     // MARK: - 色調補正
 
-    /// 編集中のレイヤー（選択範囲があればその中）に補正をかけたときの見た目を表示する。描けないレイヤーなら false
+    /// 編集中のレイヤー（複数選んでいれば全部。選択範囲があればその中）に補正をかけたときの見た目を表示する。
+    /// 描けるレイヤーがなければ false
     @discardableResult
     public func previewAdjustment(_ value: ColorAdjustment) -> Bool {
         commitTransform()
-        guard canPaintOnActiveLayer, let layer = doc.activeLayer else { return false }
+        let ids = editableTargetLayerIDs()
+        guard !ids.isEmpty else { return false }
         let before = adjustment
-        adjustment = (layer.id, value)
-        if before?.value != value || before?.layerID != layer.id { markDirty(adjustmentBounds(layer)) }
+        adjustment = (ids, value)
+        if before?.value != value || before?.layerIDs != ids {
+            markDirty(adjustmentBounds(ids).union(before.map { adjustmentBounds($0.layerIDs) } ?? .zero))
+        }
         return true
     }
 
-    /// プレビュー中の補正をレイヤーに書き込む
+    /// プレビュー中の補正をレイヤーに書き込む（取り消しは全部まとめて 1 回）
     public func commitAdjustment() {
-        guard let (lid, adj) = adjustment else { return }
+        guard let (ids, adj) = adjustment else { return }
         adjustment = nil
-        guard !adj.isIdentity, let layer = doc.node(lid) else {
-            doc.node(lid).map { markDirty(adjustmentBounds($0)) }
+        let layers = ids.compactMap { doc.node($0) }
+        guard !adj.isIdentity, !layers.isEmpty else {
+            markDirty(adjustmentBounds(ids))
             return
         }
-        let rect = adjustmentBounds(layer)
         checkpoint(L("色調補正"))
         let g = gen
         let sel = doc.selection
-        doc.modify(lid) { l in
-            for key in Array(l.tiles.keys) where !key.rect.intersection(rect).isEmpty {
-                let t = l.tiles.mutableTile(key, gen: g)
-                adj.apply(tile: t.data, out: t.data, key: key, selection: sel)
+        for layer in layers {
+            let rect = adjustmentBounds(layer)
+            doc.modify(layer.id) { l in
+                for key in Array(l.tiles.keys) where !key.rect.intersection(rect).isEmpty {
+                    let t = l.tiles.mutableTile(key, gen: g)
+                    adj.apply(tile: t.data, out: t.data, key: key, selection: sel)
+                }
             }
+            contentChanged(layer.id, rect: rect)
         }
-        contentChanged(lid, rect: rect)
     }
 
     public func cancelAdjustment() {
-        guard let (lid, _) = adjustment else { return }
+        guard let (ids, _) = adjustment else { return }
         adjustment = nil
-        doc.node(lid).map { markDirty(adjustmentBounds($0)) }
+        markDirty(adjustmentBounds(ids))
+    }
+
+    private func adjustmentBounds(_ ids: [UUID]) -> IntRect {
+        ids.compactMap { doc.node($0) }.reduce(IntRect.zero) { $0.union(adjustmentBounds($1)) }
     }
 
     // MARK: - レイヤー操作
@@ -895,6 +924,9 @@ public final class Editor {
     /// 選択に追加・除外する（編集レイヤーは外せない）
     public func toggleLayerSelection(_ id: UUID) {
         guard id != doc.activeLayerID, doc.node(id) != nil else { return }
+        // 移動・変形・補正の途中なら、それまでの対象で確定・取り消ししてから選び直す
+        commitTransform()
+        cancelAdjustment()
         if selectedLayerIDs.contains(id) {
             selectedLayerIDs.remove(id)
         } else {
@@ -910,6 +942,8 @@ public final class Editor {
             setActiveLayer(id)
             return
         }
+        commitTransform()
+        cancelAdjustment()
         selectedLayerIDs = Set(list[min(a, b)...max(a, b)])
         selectedLayerIDs.remove(list[a])
         revision += 1
@@ -1025,6 +1059,35 @@ public final class Editor {
         doc.insert(copy, parentPath: Array(path.dropLast()), index: path.last! + 1)
         doc.activeLayerID = copy.id
         selectedLayerIDs = []
+        structureChanged()
+    }
+
+    /// 選択中のレイヤーをそれぞれ複製する（複製はもとのすぐ上。複製したものを選んだ状態にする）
+    public func duplicateSelectedLayers() {
+        let ids = targetLayerIDs
+        guard ids.count > 1 else {
+            duplicateActiveLayer()
+            return
+        }
+        commitTransform()
+        checkpoint(L("レイヤーを複製"))
+        func dup(_ n: LayerNode) -> LayerNode {
+            var c = n
+            c.id = UUID()
+            c.children = n.children.map(dup)
+            return c
+        }
+        let activeID = doc.activeLayerID
+        var copies: [UUID: UUID] = [:]
+        for id in ids {
+            guard let path = doc.indexPath(of: id), let node = doc.node(id) else { continue }
+            var copy = dup(node)
+            copy.name = L("\(node.name) のコピー")
+            doc.insert(copy, parentPath: Array(path.dropLast()), index: path.last! + 1)
+            copies[id] = copy.id
+        }
+        if let a = activeID, let c = copies[a] { doc.activeLayerID = c }
+        selectedLayerIDs = Set(copies.values).subtracting([doc.activeLayerID].compactMap { $0 })
         structureChanged()
     }
 

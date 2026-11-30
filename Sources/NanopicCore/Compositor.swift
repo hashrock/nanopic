@@ -101,6 +101,8 @@ public struct CompositeOptions {
     public var overrideLayerID: UUID?
     /// (key, 元タイル, 出力先) -> 出力したかどうか（false なら透明扱い）
     public var overrideTile: ((TileKey, UnsafePointer<UInt8>?, UnsafeMutablePointer<UInt8>) -> Bool)?
+    /// 複数のレイヤーをまとめて置き換えるとき（複数レイヤーの変形・色調補正のプレビュー）。overrideLayerID より優先
+    public var overrideTiles: [UUID: (TileKey, UnsafePointer<UInt8>?, UnsafeMutablePointer<UInt8>) -> Bool] = [:]
     /// 参照レイヤーのみ合成
     public var referenceOnly = false
     /// 非表示レイヤーも含める
@@ -172,6 +174,9 @@ public enum Compositor {
     private static func rasterSource(_ node: LayerNode, key: TileKey, ctx: Context,
                                      scratch: UnsafeMutablePointer<UInt8>) -> UnsafePointer<UInt8>? {
         let tile = node.tiles[key]
+        if let ov = ctx.options.overrideTiles[node.id] {
+            return ov(key, tile.map { UnsafePointer($0.data) }, scratch) ? UnsafePointer(scratch) : nil
+        }
         if let oid = ctx.options.overrideLayerID, oid == node.id, let ov = ctx.options.overrideTile {
             return ov(key, tile.map { UnsafePointer($0.data) }, scratch) ? UnsafePointer(scratch) : nil
         }

@@ -15,7 +15,7 @@ struct ToolBarView: View {
     }
 
     private let groups: [[Tool]] = [
-        [.brush, .eraser, .fill, .lassoFill, .lassoErase, .eyedropper],
+        [.brush, .eraser, .fill, .lassoFill, .lassoErase, .text, .eyedropper],
         [.selectRect, .selectEllipse, .lasso, .wand],
         [.move, .transform],
         [.hand, .zoom],
@@ -97,6 +97,8 @@ struct ToolOptionsView: View {
                     Text("ドラッグでスクロール\nトラックパッド: 2本指でスクロール、ピンチでズーム、回転ジェスチャーで回転").font(.caption).foregroundStyle(.secondary)
                 case .zoom:
                     Text("左右にドラッグでズーム").font(.caption).foregroundStyle(.secondary)
+                case .text:
+                    TextOptionsView(settings: $editor.textSettings)
                 }
             }
             .padding(10)
@@ -349,6 +351,10 @@ struct TransformOptionsView: View {
                     Text(LFormat("回転: %.1f°", p.rotation * 180 / .pi))
                 }
                 .font(.caption.monospacedDigit())
+                if f.layerIDs.count > 1 {
+                    Text(L("\(f.layerIDs.count) 枚のレイヤーをまとめて変形中"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Button("左右反転") {
                         var q = p; q.sx = -q.sx; editor.updateTransform(q)

@@ -127,6 +127,7 @@ final class AppState {
         if let d = try? enc.encode(editor.erasers) { UserDefaults.standard.set(d, forKey: erasersKey) }
         if let d = try? enc.encode(editor.grid) { UserDefaults.standard.set(d, forKey: "grid.v1") }
         if let d = try? enc.encode(editor.fillSettings) { UserDefaults.standard.set(d, forKey: "fill.v1") }
+        if let d = try? enc.encode(editor.textSettings) { UserDefaults.standard.set(d, forKey: "text.v1") }
         if let d = try? enc.encode(shortcuts) { UserDefaults.standard.set(d, forKey: "shortcuts.v1") }
         UserDefaults.standard.set(editor.palette.map(HexColor.format), forKey: "palette.v1")
         sync?.push()
@@ -173,8 +174,16 @@ final class AppState {
         if let d = UserDefaults.standard.data(forKey: "fill.v1"), let f = try? dec.decode(FillSettings.self, from: d) {
             editor.fillSettings = f
         }
+        if let d = UserDefaults.standard.data(forKey: "text.v1"), let t = try? dec.decode(TextSettings.self, from: d) {
+            editor.textSettings = t
+        }
         if let d = UserDefaults.standard.data(forKey: "shortcuts.v1"), let m = try? dec.decode(ShortcutMap.self, from: d) {
             shortcuts = m
+        }
+        // 後から足したツール（文字）の既定のキーを、保存してある割り当てにも 1 度だけ足す
+        if UserDefaults.standard.integer(forKey: "shortcuts.version") < 2 {
+            shortcuts.addDefaults(for: [.tool(.text)])
+            UserDefaults.standard.set(2, forKey: "shortcuts.version")
         }
         if let p = UserDefaults.standard.stringArray(forKey: "palette.v1") {
             editor.palette = p.compactMap(HexColor.parse)

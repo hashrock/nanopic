@@ -269,6 +269,18 @@ struct LayerPanel: View {
                     .padding(12)
                 Divider()
             }
+            if selecting {
+                // 選んだレイヤーには、移動・変形・反転・不透明度・表示・削除などがまとめて効く
+                HStack {
+                    Text(L("\(editor.targetLayerIDs.count) 枚を選択中"))
+                    Spacer()
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                Divider()
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -305,7 +317,7 @@ struct LayerPanel: View {
             HStack {
                 iconButton("doc.badge.plus", L("新規レイヤー")) { editor.addLayer() }
                 iconButton("folder.badge.plus", L("新規フォルダー")) { editor.addFolder() }
-                iconButton("plus.square.on.square", L("レイヤーを複製")) { editor.duplicateActiveLayer() }
+                iconButton("plus.square.on.square", L("レイヤーを複製")) { editor.duplicateSelectedLayers() }
                 iconButton("arrow.down.to.line", L("下のレイヤーに結合")) { editor.mergeDown() }
                 Button { setSelecting(!selecting) } label: {
                     Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
@@ -321,6 +333,8 @@ struct LayerPanel: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
         }
+        // パネルを閉じて開き直しても、複数選択が残っていれば選択の途中に戻す
+        .onAppear { if editor.hasMultipleLayerSelection { selecting = true } }
         .alert("レイヤー名", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("名前", text: $renameText)
             Button("OK") {
@@ -341,7 +355,8 @@ struct LayerPanel: View {
                         Section {
                             ForEach(group, id: \.self) { m in
                                 Button {
-                                    editor.setLayerProperty(layer.id, label: L("合成モード")) { $0.blendMode = m }
+                                    // 複数のレイヤーを選んでいれば全部に（「通過」はフォルダーだけ）
+                                    editor.setTargetLayersProperty(label: L("合成モード")) { if m != .passThrough || $0.isFolder { $0.blendMode = m } }
                                 } label: {
                                     if m == layer.blendMode { Label(m.displayName, systemImage: "checkmark") } else { Text(m.displayName) }
                                 }
@@ -358,21 +373,24 @@ struct LayerPanel: View {
                 Text(String(format: "%.0f%%", layer.opacity * 100)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
             Slider(value: Binding(get: { Double(layer.opacity) }, set: { v in
-                editor.setLayerProperty(layer.id, label: L("不透明度"), coalesce: true) { $0.opacity = Float((v * 100).rounded() / 100) }
+                editor.setTargetLayersProperty(label: L("不透明度"), coalesce: true) { $0.opacity = Float((v * 100).rounded() / 100) }
             }), in: 0...1)
             HStack(spacing: 8) {
-                flag(L("クリッピング"), "paperclip", layer.clipping) { $0.clipping.toggle() }
+                // 切り替えは編集レイヤーの逆の状態に揃える（選択中のレイヤーをばらばらに反転しない）
+                flag(L("クリッピング"), "paperclip", layer.clipping) { [v = !layer.clipping] in $0.clipping = v }
                 if !layer.isFolder {
-                    flag(L("透明ロック"), "checkerboard.rectangle", layer.lockAlpha, label: L("透明ピクセルをロック")) { $0.lockAlpha.toggle() }
+                    flag(L("透明ロック"), "checkerboard.rectangle", layer.lockAlpha, label: L("透明ピクセルをロック")) { [v = !layer.lockAlpha] in
+                        if !$0.isFolder { $0.lockAlpha = v }
+                    }
                 }
-                flag(L("ロック"), "lock", layer.locked, label: L("レイヤーをロック")) { $0.locked.toggle() }
+                flag(L("ロック"), "lock", layer.locked, label: L("レイヤーをロック")) { [v = !layer.locked] in $0.locked = v }
             }
         }
     }
 
     private func flag(_ title: String, _ symbol: String, _ on: Bool, label: String? = nil, _ body: @escaping (inout LayerNode) -> Void) -> some View {
         Button {
-            if let id = editor.activeLayerID { editor.setLayerProperty(id, label: label ?? title, body) }
+            editor.setTargetLayersProperty(label: label ?? title, body)
         } label: {
             Label(title, systemImage: symbol)
                 .font(.caption)
@@ -388,9 +406,17 @@ struct LayerPanel: View {
         let selected = editor.isLayerSelected(node.id)
         return HStack(spacing: 6) {
             if selecting {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    .frame(width: 24, height: 44)
+                // Mac 版と同じく、編集レイヤーはペン、選択に足したものはチェック
+                Group {
+                    if active {
+                        Image(systemName: "pencil.circle.fill")
+                    } else {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    }
+                }
+                .font(.system(size: 20))
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 28, height: 44)
             }
             Button {
                 editor.toggleVisibility(node.id)
@@ -462,13 +488,23 @@ struct LayerPanel: View {
         })
         .contextMenu {
             Button { renameText = node.name; renaming = node.id } label: { Label("名前の変更", systemImage: "pencil") }
-            Button { editor.setActiveLayer(node.id); editor.duplicateActiveLayer() } label: { Label("複製", systemImage: "plus.square.on.square") }
+            Button {
+                target(node.id)
+                editor.duplicateSelectedLayers()
+            } label: { Label("複製", systemImage: "plus.square.on.square") }
             Button { editor.setActiveLayer(node.id); editor.mergeDown() } label: { Label("下のレイヤーに結合", systemImage: "arrow.down.to.line") }
             Button {
                 target(node.id)
                 editor.groupSelectedLayers()
                 setSelecting(false)
             } label: { Label("フォルダーを作成して挿入", systemImage: "rectangle.stack.badge.plus") }
+            if node.id != editor.activeLayerID {
+                // Mac 版の Shift＋クリックにあたる: 編集レイヤーからこの行までをまとめて選ぶ
+                Button {
+                    editor.selectLayerRange(to: node.id)
+                    selecting = true
+                } label: { Label("ここまでを選択", systemImage: "checklist") }
+            }
             Divider()
             Button(role: .destructive) {
                 target(node.id)

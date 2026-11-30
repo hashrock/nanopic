@@ -21,6 +21,8 @@ struct PadContentView: View {
     /// スライダーの上下の位置（画面の真ん中からのずれ）
     @AppStorage("pad.slidersY") private var slidersY: Double = 0
     @State private var slidersDrag: CGSize?
+    /// 最後に使った選択ツール（Tool の rawValue）
+    @AppStorage("pad.lastSelectionTool") private var lastSelectionToolRaw = Tool.lasso.rawValue
     /// ツールを切り替えたときに出す説明
     @State private var toolHint: Tool?
     @State private var toolHintToken: UUID?
@@ -263,6 +265,11 @@ struct PadContentView: View {
                 }
                 Button { importing = .layer } label: { Label("画像をレイヤーとして読み込み…", systemImage: "photo.badge.plus") }
                 Divider()
+                Button { editor.fillSelection() } label: { Label("塗りつぶし（描画色）", systemImage: "drop.fill") }
+                    .disabled(!editor.canPaintOnActiveLayer)
+                Button { editor.lumaToAlpha() } label: { Label("輝度を透明度に変換", systemImage: "circle.lefthalf.filled") }
+                    .disabled(!editor.canPaintOnActiveLayer)
+                Divider()
                 Toggle(isOn: Binding(get: { state.fingerDrawing }, set: { state.fingerDrawing = $0 })) {
                     Label("指で描く", systemImage: "hand.point.up.left")
                 }
@@ -306,6 +313,7 @@ struct PadContentView: View {
             toolButton(.fill, "g")
             toolButton(.lassoFill, "l")
             toolButton(.lassoErase, "k")
+            toolButton(.text, "y")
             selectionMenu
             toolButton(.eyedropper, "i")
 
@@ -388,6 +396,7 @@ struct PadContentView: View {
         case .eyedropper: return L("タップした所の色を取る")
         case .hand: return L("表示を動かす")
         case .zoom: return L("表示を拡大・縮小する")
+        case .text: return L("タップした所に文字を入れる")
         }
     }
 
@@ -516,12 +525,22 @@ struct PadContentView: View {
 
     private static let selectionTools: [Tool] = [.lasso, .selectRect, .selectEllipse, .wand]
 
+    /// 最後に使った選択ツール（選択ボタンを 1 回タップしたときに持ち替える。再起動しても覚えておく）
+    private var lastSelectionTool: Tool {
+        Tool(rawValue: lastSelectionToolRaw).flatMap { Self.selectionTools.contains($0) ? $0 : nil } ?? .lasso
+    }
+
+    /// 選択ツールのボタン。タップで最後に使った選択ツールに持ち替え、長押しで種類と選択の操作のメニューを出す
     private var selectionMenu: some View {
         let active = Self.selectionTools.contains(editor.tool)
+        let shown = active ? editor.tool : lastSelectionTool
         return Menu {
-            ForEach(Self.selectionTools, id: \.self) { tool in
-                Button { editor.selectTool(tool) } label: { Label(tool.displayName, systemImage: tool.symbol) }
+            Picker(L("選択ツール"), selection: Binding(get: { shown }, set: { editor.selectTool($0) })) {
+                ForEach(Self.selectionTools, id: \.self) { tool in
+                    Label(tool.displayName, systemImage: tool.symbol).tag(tool)
+                }
             }
+            .pickerStyle(.inline)
             Divider()
             Picker("組み合わせ", selection: Binding(get: { state.selectionOp }, set: { state.selectionOp = $0 })) {
                 Text("新しく選ぶ").tag(SelectionOp.replace)
@@ -538,13 +557,32 @@ struct PadContentView: View {
             Button("選択範囲の中を消す", role: .destructive) { editor.clearSelectionContent() }
                 .disabled(editor.doc.selection == nil)
         } label: {
-            Image(systemName: active ? editor.tool.symbol : Tool.lasso.symbol)
+            Image(systemName: shown.symbol)
                 .font(.system(size: 18))
                 .frame(width: 40, height: 40)
                 .foregroundStyle(active ? Color.white : Color.primary)
                 .background(active ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8))
+                // 長押しでメニューが出ることの印（右下の小さな三角）
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "arrowtriangle.down.fill")
+                        .font(.system(size: 6))
+                        .foregroundStyle(active ? Color.white.opacity(0.85) : Color.secondary)
+                        .padding(4)
+                }
+        } primaryAction: {
+            editor.selectTool(lastSelectionTool)
         }
-        .accessibilityLabel("選択範囲")
+        .menuIndicator(.hidden)
+        .onAppear { rememberSelectionTool(editor.tool) }
+        .onChange(of: editor.tool) { _, tool in rememberSelectionTool(tool) }
+        .accessibilityLabel(shown.displayName)
+        .accessibilityHint(L("長押しで選択ツールの種類と選択範囲の操作を選ぶ"))
+    }
+
+    private func rememberSelectionTool(_ tool: Tool) {
+        if Self.selectionTools.contains(tool), tool.rawValue != lastSelectionToolRaw {
+            lastSelectionToolRaw = tool.rawValue
+        }
     }
 
     /// 選択範囲があるあいだに出すバー: 移動・変形ツールと選択の解除
