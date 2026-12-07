@@ -6,6 +6,7 @@ import SwiftUI
 
 struct TextOptionsView: View {
     @Binding var settings: TextSettings
+    var showsHelp = true
 
     private static let families = TextSettings.availableFamilies()
 
@@ -36,9 +37,31 @@ struct TextOptionsView: View {
             }
             Toggle("アンチエイリアス", isOn: $settings.antialias).font(.caption)
             Toggle("縦書き", isOn: $settings.vertical).font(.caption)
-            Text("クリックした所に文字レイヤーを作る。文字レイヤーをクリックすると直せる\nReturn で改行、⌘Return で確定、Esc で取り消し")
-                .font(.caption).foregroundStyle(.secondary)
+            spacingSlider("字間", value: $settings.tracking, range: TextSettings.trackingRange, step: 10, format: "%.0f")
+            spacingSlider("行間", value: Binding(get: { settings.lineSpacing * 100 }, set: { settings.lineSpacing = $0 / 100 }),
+                          range: TextSettings.lineSpacingRange.lowerBound * 100...TextSettings.lineSpacingRange.upperBound * 100,
+                          step: 5, format: "%.0f%%")
+            if showsHelp {
+                Text("クリックした所に文字レイヤーを作る。文字レイヤーをクリックすると直せる\nReturn で改行、⌘Return で確定、Esc で取り消し")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
+    }
+}
+
+extension TextOptionsView {
+    /// 字間（1/1000 em）・行間（%）のスライダー。ダブルクリックで既定に戻す
+    func spacingSlider(_ label: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>, step: Double, format: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack {
+                Text(label).font(.caption)
+                Spacer()
+                Text(String(format: format, value.wrappedValue)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Slider(value: value, in: range, step: step)
+                .controlSize(.small)
+        }
+        .help("字間は 1/1000 em（Photoshop のトラッキングと同じ）、行間はフォントの行の高さに対する割合")
     }
 }
 
@@ -156,10 +179,26 @@ final class TextEntryController: NSObject, NSTextViewDelegate {
         let font = ct as NSFont
         let c = content.color
         let color = NSColor(srgbRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
-        if tv.font != font { tv.font = font }
-        tv.textColor = color
+        // 字間・行間も描く文字と同じにする（行間は行の下に足す。詰めるときは行の高さを決める）
+        let natural = TextRasterizer.lineHeight(ct)
+        let spacing = CGFloat(min(max(editor.textSettings.lineSpacing, TextSettings.lineSpacingRange.lowerBound), TextSettings.lineSpacingRange.upperBound))
+        let para = NSMutableParagraphStyle()
+        if spacing >= 1 {
+            para.lineSpacing = natural * (spacing - 1)
+        } else {
+            para.minimumLineHeight = natural * spacing
+            para.maximumLineHeight = natural * spacing
+        }
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color,
+                                                    .kern: editor.textSettings.kern * zoom, .paragraphStyle: para]
         tv.insertionPointColor = color
-        tv.typingAttributes = [.font: font, .foregroundColor: color]
+        tv.typingAttributes = attrs
+        if let storage = tv.textStorage, storage.length > 0 {
+            // 変換中の下線などは残すよう、足すだけにする
+            storage.beginEditing()
+            storage.addAttributes(attrs, range: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+        }
         let wantOrientation: NSLayoutManager.TextLayoutOrientation = vertical ? .vertical : .horizontal
         if tv.layoutOrientation != wantOrientation { tv.setLayoutOrientation(wantOrientation) }
         lm.ensureLayout(for: tc)

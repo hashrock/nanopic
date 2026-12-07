@@ -87,6 +87,62 @@ final class TextLayerTests: XCTestCase {
         XCTAssertEqual(two.maxX, one.maxX, accuracy: 2)
     }
 
+    /// インクのある縦の帯（列）の数
+    func inkColumns(_ c: TextContent) -> Int {
+        let (m, b) = TextRasterizer.mask(c)
+        var runs = 0, inRun = false
+        for x in 0..<b.width {
+            var any = false
+            for y in 0..<b.height where m[y * b.width + x] > 0 { any = true; break }
+            if any && !inRun { runs += 1 }
+            inRun = any
+        }
+        return runs
+    }
+
+    /// 縦書きの 2 列目以降が消えない（システムのフォントは列の間隔が行の高さより広く、枠が足りずに消えていた）
+    func testVerticalKeepsAllColumns() {
+        for family in ["", "Hiragino Mincho ProN", "Hiragino Sans"] {
+            for size in [24.0, 48.0, 100.0] {
+                for (text, n) in [("一行目\n二行目\n三行目", 3), ("縦\n書き", 2), ("あいうえお\nかきく", 2), ("ab\ncd", 2)] {
+                    let c = TextContent(string: text, settings: TextSettings(fontFamily: family, size: size, vertical: true),
+                                        color: SIMD3(0, 0, 0), origin: CGPoint(x: 500, y: 10))
+                    XCTAssertEqual(inkColumns(c), n, "\(family.isEmpty ? "システム" : family) \(size)px \(text.debugDescription)")
+                }
+            }
+        }
+    }
+
+    /// 字間・行間
+    func testSpacing() {
+        func bounds(_ s: TextSettings, _ text: String) -> IntRect {
+            TextRasterizer.mask(TextContent(string: text, settings: s, color: SIMD3(0, 0, 0), origin: CGPoint(x: 400, y: 10))).bounds
+        }
+        let base = TextSettings(fontFamily: "Hiragino Sans", size: 30)
+        var wide = base
+        wide.tracking = 500
+        XCTAssertGreaterThan(bounds(wide, "あいうえお").width, bounds(base, "あいうえお").width + 50)
+        var loose = base
+        loose.lineSpacing = 2
+        XCTAssertGreaterThan(bounds(loose, "一\n二").height, bounds(base, "一\n二").height + 30)
+        var v = base
+        v.vertical = true
+        var vLoose = v
+        vLoose.lineSpacing = 2
+        XCTAssertGreaterThan(bounds(vLoose, "一\n二").width, bounds(v, "一\n二").width + 30)
+        var vWide = v
+        vWide.tracking = 500
+        XCTAssertGreaterThan(bounds(vWide, "あいうえお").height, bounds(v, "あいうえお").height + 50)
+    }
+
+    /// 字間・行間のない nTxt（前の版）も読める
+    func testOldTextContentDecodes() throws {
+        let json = #"{"string":"a","fontFamily":"","size":20,"antialias":true,"color":[1,0,0],"x":1,"y":2,"vertical":false}"#
+        let t = try JSONDecoder().decode(TextContent.self, from: Data(json.utf8))
+        XCTAssertEqual(t.tracking, 0)
+        XCTAssertEqual(t.lineSpacing, 1)
+    }
+
     /// PSD には画素と nTxt を書き、横書きは Photoshop の文字（TySh）も書く。縦書きは TySh を書かない
     func testPSDRoundTrip() throws {
         let ed = Editor(width: 200, height: 160)
@@ -140,6 +196,14 @@ final class TextLayerTests: XCTestCase {
         XCTAssertTrue(ed.contains(subsequence: [0x00, 0x5C, 0x28]))
         // システムのフォント（fontFamily が空）は、ほかのアプリで見つかる名前に置き換える
         XCTAssertTrue(ed.contains(subsequence: Array("HiraginoSans-W3".utf16).flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }))
+        // 既定のスタイル（ResourceDict と DocumentResources）に 1 つずつある。文字の並びには、変えていなければ書かない
+        XCTAssertEqual(s.components(separatedBy: "/Tracking").count - 1, 2)
+        var spaced = t
+        spaced.tracking = 200
+        spaced.lineSpacing = 1.5
+        let s2 = String(decoding: PSDTypeTool.engineData(spaced, pointSize: 20), as: UTF8.self)
+        XCTAssertTrue(s2.contains("/Tracking 200"))
+        XCTAssertTrue(s2.contains("/AutoLeading false"))
         XCTAssertEqual(PSDTypeTool.float(0.8), ".8")
         XCTAssertEqual(PSDTypeTool.float(0), "0.0")
         XCTAssertEqual(PSDTypeTool.float(12), "12.0")

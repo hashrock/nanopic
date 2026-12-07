@@ -691,7 +691,7 @@ public final class AgentToolbox {
 
     static func textJSON(_ t: TextContent) -> [String: Any] {
         ["text": t.string, "font": t.fontFamily, "size": t.size, "color": hex(t.color), "x": t.x, "y": t.y,
-         "vertical": t.vertical, "antialias": t.antialias]
+         "vertical": t.vertical, "antialias": t.antialias, "tracking": t.tracking, "line_spacing": t.lineSpacing]
     }
 
     /// 文字ツールの設定に、引数の font・size・antialias・vertical を重ねる
@@ -704,6 +704,14 @@ public final class AgentToolbox {
         }
         if let v = try a.bool("antialias") { s.antialias = v }
         if let v = try a.bool("vertical") { s.vertical = v }
+        if let v = try a.double("tracking") {
+            guard TextSettings.trackingRange.contains(v) else { throw AgentError("tracking は \(Int(TextSettings.trackingRange.lowerBound))〜\(Int(TextSettings.trackingRange.upperBound))") }
+            s.tracking = v
+        }
+        if let v = try a.double("line_spacing") {
+            guard TextSettings.lineSpacingRange.contains(v) else { throw AgentError("line_spacing は \(TextSettings.lineSpacingRange.lowerBound)〜\(TextSettings.lineSpacingRange.upperBound)") }
+            s.lineSpacing = v
+        }
         return s
     }
 

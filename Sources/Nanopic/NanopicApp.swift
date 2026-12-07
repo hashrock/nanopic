@@ -168,6 +168,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 editor.updateTransform(p)
                 return nil
             }
+            // オブジェクト選択: 選んでいる文字レイヤーを 1px（Shift で 10px）動かす
+            if editor.tool == .object, let l = editor.doc.activeLayer, l.text != nil {
+                let d: Double = flags.contains(.shift) ? 10 : 1
+                switch e.keyCode {
+                case 123: editor.nudgeText(l.id, by: CGPoint(x: -d, y: 0))
+                case 124: editor.nudgeText(l.id, by: CGPoint(x: d, y: 0))
+                case 125: editor.nudgeText(l.id, by: CGPoint(x: 0, y: d))
+                default: editor.nudgeText(l.id, by: CGPoint(x: 0, y: -d))
+                }
+                return nil
+            }
             return e
         default:
             break

@@ -75,10 +75,11 @@ extension Editor {
     }
 
     /// 文字レイヤーの中身を変える（取り消しは 1 回分）。名前が文字の頭のままなら、名前も合わせる
-    public func setText(_ content: TextContent, layerID: UUID) {
+    /// coalesceKey を渡すと、同じキーで続けて変えたものを取り消し 1 回分にまとめる（スライダーを動かしている間など）
+    public func setText(_ content: TextContent, layerID: UUID, coalesceKey: String? = nil) {
         commitTransform()
         guard let node = doc.node(layerID), let old = node.text, old != content else { return }
-        checkpoint(L("文字の編集"))
+        checkpoint(L("文字の編集"), coalesceKey: coalesceKey)
         let before = node.tiles.contentBounds() ?? .zero
         let tiles = textTiles(content)
         let renamed = node.name == old.layerName

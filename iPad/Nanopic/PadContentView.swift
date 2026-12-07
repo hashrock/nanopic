@@ -323,6 +323,7 @@ struct PadContentView: View {
             toolButton(.lassoFill, "l")
             toolButton(.lassoErase, "k")
             toolButton(.text, "y")
+            toolButton(.object, "o")
             selectionMenu
             toolButton(.eyedropper, "i")
 
@@ -406,6 +407,7 @@ struct PadContentView: View {
         case .hand: return L("表示を動かす")
         case .zoom: return L("表示を拡大・縮小する")
         case .text: return L("タップした所に文字を入れる")
+        case .object: return L("文字レイヤーを選んでドラッグで動かす。2 回タップで文字を直す")
         }
     }
 

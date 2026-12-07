@@ -17,7 +17,7 @@ struct ToolBarView: View {
     private let groups: [[Tool]] = [
         [.brush, .eraser, .fill, .lassoFill, .lassoErase, .text, .eyedropper],
         [.selectRect, .selectEllipse, .lasso, .wand],
-        [.move, .transform],
+        [.object, .move, .transform],
         [.hand, .zoom],
     ]
 
@@ -99,6 +99,8 @@ struct ToolOptionsView: View {
                     Text("左右にドラッグでズーム").font(.caption).foregroundStyle(.secondary)
                 case .text:
                     TextOptionsView(settings: $editor.textSettings)
+                case .object:
+                    ObjectOptionsView(editor: editor)
                 }
             }
             .padding(10)
@@ -138,6 +140,7 @@ struct BrushOptionsView: View {
         VStack(alignment: .leading, spacing: 10) {
             presetList
             Divider()
+            BrushStrokePreview(editor: editor, brush: brush.wrappedValue, eraser: isEraser)
             SizeSlider(size: brush.size)
             LabeledSlider(label: "サイズのランダム", value: brush.sizeJitter, range: 0...1, scale: 100, suffix: "%")
             LabeledSlider(label: "不透明度", value: brush.opacity, range: 0...1, scale: 100, suffix: "%")
@@ -149,6 +152,8 @@ struct BrushOptionsView: View {
 
             GroupBox("筆圧") {
                 VStack(alignment: .leading, spacing: 6) {
+                    categoryNote("ペンの押し具合で、太さ・濃さがどう変わるか")
+                    PressureCurveView(brush: brush.wrappedValue)
                     Toggle("サイズに影響", isOn: brush.sizePressure).font(.caption)
                     if brush.wrappedValue.sizePressure {
                         LabeledSlider(label: "最小サイズ", value: brush.minSizeRatio, range: 0...1, scale: 100, suffix: "%")
@@ -173,6 +178,11 @@ struct BrushOptionsView: View {
 
             GroupBox("ブラシ先端") {
                 VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top) {
+                        categoryNote("1 つ 1 つのスタンプ（先端）の形と向き。間隔ごとに押して線にする")
+                        Spacer()
+                        TipShapeView(editor: editor, brush: brush.wrappedValue)
+                    }
                     tipGrid
                     LabeledSlider(label: "角度", value: brush.angle, range: -180...180, suffix: "°")
                     LabeledSlider(label: "扁平率", value: brush.roundness, range: 0.05...1, scale: 100, suffix: "%")
@@ -185,6 +195,7 @@ struct BrushOptionsView: View {
             if !isEraser {
                 GroupBox("色混ぜ") {
                     VStack(alignment: .leading, spacing: 6) {
+                        categoryNote("下の色を拾って、混ぜながら描く")
                         Toggle("色混ぜを有効にする", isOn: brush.mixEnabled).font(.caption)
                         if brush.wrappedValue.mixEnabled {
                             LabeledSlider(label: "絵の具量", value: brush.paintAmount, range: 0...1, scale: 100, suffix: "%")
@@ -194,11 +205,15 @@ struct BrushOptionsView: View {
                     .padding(4)
                 }
                 GroupBox("ぼかし") {
-                    LabeledSlider(label: "ぼかし強さ", value: brush.blurAmount, range: 0...1, scale: 100, suffix: "%")
-                        .padding(4)
+                    VStack(alignment: .leading, spacing: 6) {
+                        categoryNote("なぞった所の下の絵をぼかす")
+                        LabeledSlider(label: "ぼかし強さ", value: brush.blurAmount, range: 0...1, scale: 100, suffix: "%")
+                    }
+                    .padding(4)
                 }
                 GroupBox("ゆがみ") {
                     VStack(alignment: .leading, spacing: 6) {
+                        categoryNote("なぞった所の絵を押し出す・縮める・ねじる")
                         LabeledSlider(label: "前方（押し出し）", value: brush.warpPush, range: 0...1, scale: 100, suffix: "%")
                         LabeledSlider(label: "縮小 ↔ 膨張", value: brush.warpRadial, range: -1...1, scale: 100, suffix: "%")
                         LabeledSlider(label: "左回転 ↔ 右回転", value: brush.warpTwist, range: -1...1, scale: 100, suffix: "%")
@@ -209,6 +224,10 @@ struct BrushOptionsView: View {
         }
         .onChange(of: editor.brushes) { _, _ in state.savePreferences() }
         .onChange(of: editor.erasers) { _, _ in state.savePreferences() }
+    }
+
+    private func categoryNote(_ text: LocalizedStringKey) -> some View {
+        Text(text).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private var presetList: some View {
@@ -309,6 +328,148 @@ struct BrushOptionsView: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .help("画像からブラシ先端を読み込み")
         }
+    }
+}
+
+/// オブジェクト選択の設定: 選んでいる文字レイヤーの中身をその場で変える（続けて変えたものは取り消し 1 回分）
+struct ObjectOptionsView: View {
+    @Bindable var editor: Editor
+
+    var body: some View {
+        let _ = editor.revision
+        VStack(alignment: .leading, spacing: 10) {
+            if let layer = editor.doc.activeLayer, let t = layer.text {
+                Text(layer.name).font(.caption.bold()).lineLimit(1)
+                TextOptionsView(settings: Binding(get: { t.settings }, set: { s in
+                    guard var c = editor.doc.node(layer.id)?.text else { return }
+                    c.settings = s
+                    editor.setText(c, layerID: layer.id, coalesceKey: "object-\(layer.id)")
+                }), showsHelp: false)
+                Button("描画色にする") {
+                    guard var c = editor.doc.node(layer.id)?.text else { return }
+                    c.color = editor.mainColor
+                    editor.setText(c, layerID: layer.id)
+                }
+                .controlSize(.small)
+                .disabled(t.color == editor.mainColor)
+            }
+            Text("文字レイヤーをクリックで選ぶ。ドラッグ・矢印キーで移動、ダブルクリックで文字を直す\n⌘⇧+クリック（どのツールでも）で、その画素のレイヤーを選ぶ")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// ブラシの見本: 今の設定で、筆圧を上げて下げる S 字のストロークを描く（設定を変えるたびに描き直す）
+struct BrushStrokePreview: View {
+    let editor: Editor
+    let brush: BrushSettings
+    let eraser: Bool
+    @State private var image: CGImage?
+    @State private var scale = 1.0
+
+    private struct Key: Equatable {
+        var brush: BrushSettings
+        var eraser: Bool
+        var color: SIMD3<Float>
+    }
+
+    static let size = CGSize(width: 232, height: 84)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ZStack {
+                Color.white
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.medium)
+                }
+            }
+            .frame(height: Self.size.height)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
+            .help("今の設定で、筆圧を弱→強→弱に変えて描いた見本")
+            if scale < 0.999 {
+                Text(LFormat("大きいブラシなので %.0f%% に縮めて表示", scale * 100))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: Key(brush: brush, eraser: eraser, color: editor.mainColor)) {
+            // スライダーを動かしている間は描き直しを少し待つ
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            let r = BrushPreview.stroke(brush, eraser: eraser, source: editor, width: Int(Self.size.width * 2),
+                                        height: Int(Self.size.height * 2), color: editor.mainColor)
+            image = r?.image
+            scale = r?.scale ?? 1
+        }
+    }
+}
+
+/// 筆圧の曲線: 横が筆圧、縦が太さ（青）と不透明度（橙）の割合
+struct PressureCurveView: View {
+    let brush: BrushSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Canvas { ctx, size in
+                let r = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+                ctx.stroke(Path(r), with: .color(.gray.opacity(0.3)), lineWidth: 0.5)
+                for k in 1..<4 {
+                    let x = r.minX + r.width * CGFloat(k) / 4
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: r.minY)); $0.addLine(to: CGPoint(x: x, y: r.maxY)) },
+                               with: .color(.gray.opacity(0.15)), lineWidth: 0.5)
+                }
+                func curve(_ f: (Double) -> Double) -> Path {
+                    Path { p in
+                        for i in 0...48 {
+                            let u = Double(i) / 48
+                            let pt = CGPoint(x: r.minX + r.width * u, y: r.maxY - r.height * min(max(f(u), 0), 1))
+                            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                        }
+                    }
+                }
+                ctx.stroke(curve { BrushPreview.pressureResponse(brush, pressure: $0).opacity }, with: .color(.orange), lineWidth: 1.5)
+                ctx.stroke(curve { BrushPreview.pressureResponse(brush, pressure: $0).size }, with: .color(.accentColor), lineWidth: 1.5)
+            }
+            .frame(height: 56)
+            HStack(spacing: 8) {
+                Label("太さ", systemImage: "circle.fill").foregroundStyle(Color.accentColor)
+                Label("不透明度", systemImage: "circle.fill").foregroundStyle(.orange)
+                Spacer()
+                Text("筆圧 →").foregroundStyle(.secondary)
+            }
+            .labelStyle(SmallDotLabelStyle())
+            .font(.caption2)
+        }
+    }
+}
+
+private struct SmallDotLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.font(.system(size: 6))
+            configuration.title.foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// ブラシ先端の形（角度・扁平率を当てたもの）
+struct TipShapeView: View {
+    let editor: Editor
+    let brush: BrushSettings
+
+    var body: some View {
+        Group {
+            if let img = editor.tip(brush.tipID).previewImage(size: 40) {
+                Image(decorative: img, scale: 1)
+                    .renderingMode(.template)
+                    .scaleEffect(x: 1, y: CGFloat(brush.roundness))
+                    .rotationEffect(.degrees(Double(brush.angle)))
+            }
+        }
+        .frame(width: 44, height: 44)
+        .background(Color.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+        .help("先端の形（角度・扁平率を当てたもの）")
     }
 }
 

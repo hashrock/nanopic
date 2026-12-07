@@ -11,7 +11,7 @@ public struct StrokePreview: Sendable {
 }
 
 public enum Tool: String, CaseIterable, Codable, Sendable {
-    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom, text
+    case brush, eraser, fill, lassoFill, lassoErase, selectRect, selectEllipse, lasso, wand, move, transform, eyedropper, hand, zoom, text, object
 
     public var displayName: String {
         switch self {
@@ -30,6 +30,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .hand: return L("手のひら")
         case .zoom: return L("ズーム")
         case .text: return L("文字")
+        case .object: return L("オブジェクト選択")
         }
     }
 
@@ -53,6 +54,7 @@ public enum Tool: String, CaseIterable, Codable, Sendable {
         case .hand: return "hand.raised"
         case .zoom: return "magnifyingglass"
         case .text: return "textformat"
+        case .object: return "cursorarrow.rays"
         }
     }
 }
@@ -85,6 +87,8 @@ public final class Editor {
     public var selectionAntialias = true
     public var lassoFillAntialias = true
     public var textSettings = TextSettings()
+    /// オブジェクト選択で動かしている文字レイヤー（始めの基準点と、取り消しの履歴に残したか）
+    @ObservationIgnored var objectMoveStart: (id: UUID, origin: CGPoint, recorded: Bool)?
     /// 文字ツールで直している文字レイヤー（合成で隠す）。入力を終えたら nil に戻す
     public var hiddenTextLayerID: UUID? {
         didSet { if hiddenTextLayerID != oldValue { markAllDirty() } }

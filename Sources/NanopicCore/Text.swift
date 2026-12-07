@@ -11,17 +11,34 @@ public struct TextSettings: Codable, Equatable, Sendable {
     public var antialias = true
     /// 縦書き（列は右から左へ並ぶ）
     public var vertical = false
+    /// 字間（1/1000 em。Photoshop のトラッキングと同じ単位）。0 でフォントのまま
+    public var tracking: Double = 0
+    /// 行間（フォントの行の高さに対する倍率）。1 でフォントのまま。縦書きでは列の間
+    public var lineSpacing: Double = 1
 
     public static let sizeRange: ClosedRange<Double> = 4...1000
+    public static let trackingRange: ClosedRange<Double> = -300...1000
+    public static let lineSpacingRange: ClosedRange<Double> = 0.5...3
 
-    public init(fontFamily: String = "", size: Double = 48, antialias: Bool = true, vertical: Bool = false) {
+    public init(fontFamily: String = "", size: Double = 48, antialias: Bool = true, vertical: Bool = false,
+                tracking: Double = 0, lineSpacing: Double = 1) {
         self.fontFamily = fontFamily
         self.size = size
         self.antialias = antialias
         self.vertical = vertical
+        self.tracking = tracking
+        self.lineSpacing = lineSpacing
     }
 
-    private enum CodingKeys: String, CodingKey { case fontFamily, size, antialias, vertical }
+    /// 字間（キャンバスの px。CoreText の kern に渡す）
+    public var kern: CGFloat { CGFloat(tracking / 1000 * size) }
+
+    /// 行送り（キャンバスの px）。フォントの行の高さ × 倍率
+    public func linePitch(_ font: CTFont) -> CGFloat {
+        TextRasterizer.lineHeight(font) * CGFloat(min(max(lineSpacing, Self.lineSpacingRange.lowerBound), Self.lineSpacingRange.upperBound))
+    }
+
+    private enum CodingKeys: String, CodingKey { case fontFamily, size, antialias, vertical, tracking, lineSpacing }
 
     /// 前の版で保存した設定（vertical がない）も読めるよう、ない項目は既定値にする
     public init(from decoder: Decoder) throws {
@@ -30,6 +47,8 @@ public struct TextSettings: Codable, Equatable, Sendable {
         size = try c.decodeIfPresent(Double.self, forKey: .size) ?? 48
         antialias = try c.decodeIfPresent(Bool.self, forKey: .antialias) ?? true
         vertical = try c.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+        tracking = try c.decodeIfPresent(Double.self, forKey: .tracking) ?? 0
+        lineSpacing = try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 1
     }
 
     /// 使うフォント。ファミリー名が見つからなければシステムのフォント
@@ -67,6 +86,10 @@ public struct TextContent: Codable, Equatable, Sendable {
     public var x: Double
     public var y: Double
     public var vertical: Bool
+    /// 字間（1/1000 em）
+    public var tracking: Double
+    /// 行間（フォントの行の高さに対する倍率）
+    public var lineSpacing: Double
 
     public init(string: String, settings: TextSettings, color: SIMD3<Float>, origin: CGPoint) {
         self.string = string
@@ -74,18 +97,39 @@ public struct TextContent: Codable, Equatable, Sendable {
         size = settings.size
         antialias = settings.antialias
         vertical = settings.vertical
+        tracking = settings.tracking
+        lineSpacing = settings.lineSpacing
         self.color = color
         x = origin.x
         y = origin.y
     }
 
+    private enum CodingKeys: String, CodingKey { case string, fontFamily, size, antialias, color, x, y, vertical, tracking, lineSpacing }
+
+    /// 前の版で書いた nTxt（字間・行間がない）も読めるよう、ない項目は既定値にする
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        string = try c.decode(String.self, forKey: .string)
+        fontFamily = try c.decodeIfPresent(String.self, forKey: .fontFamily) ?? ""
+        size = try c.decode(Double.self, forKey: .size)
+        antialias = try c.decodeIfPresent(Bool.self, forKey: .antialias) ?? true
+        color = try c.decode(SIMD3<Float>.self, forKey: .color)
+        x = try c.decode(Double.self, forKey: .x)
+        y = try c.decode(Double.self, forKey: .y)
+        vertical = try c.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+        tracking = try c.decodeIfPresent(Double.self, forKey: .tracking) ?? 0
+        lineSpacing = try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 1
+    }
+
     public var settings: TextSettings {
-        get { TextSettings(fontFamily: fontFamily, size: size, antialias: antialias, vertical: vertical) }
+        get { TextSettings(fontFamily: fontFamily, size: size, antialias: antialias, vertical: vertical, tracking: tracking, lineSpacing: lineSpacing) }
         set {
             fontFamily = newValue.fontFamily
             size = newValue.size
             antialias = newValue.antialias
             vertical = newValue.vertical
+            tracking = newValue.tracking
+            lineSpacing = newValue.lineSpacing
         }
     }
 
@@ -120,7 +164,7 @@ public enum TextRasterizer {
         let font = settings.font
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
-        let horizontalAttrs = [kCTFontAttributeName: font] as CFDictionary
+        let horizontalAttrs = [kCTFontAttributeName: font, kCTKernAttributeName: settings.kern] as CFDictionary
         var longest: CGFloat = 0
         for l in lines {
             let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, String(l) as CFString, horizontalAttrs)!)
@@ -128,23 +172,45 @@ public enum TextRasterizer {
         }
         guard longest > 0 else { return ([], .zero) }
         let em = CTFontGetSize(font)
-        let lh = lineHeight(font)
+        let pitch = settings.linePitch(font)
         let pad = ceil(em * 0.5) + 2
-        // 列の長さと幅は折り返さないよう多めにとる（足りないと CoreText は折り返したり、はみ出た列を描かなかったりする）
-        let colHeight = ceil(longest * 1.25 + em * 2)
-        let areaWidth = ceil(lh * CGFloat(lines.count) * 1.5 + em * 2)
+        // 行間: 列と列の間を、フォントの行の高さからの差だけ足し引きする
+        var spacing = pitch - lineHeight(font)
+        let paragraph = withUnsafeBytes(of: &spacing) { p in
+            var setting = CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: MemoryLayout<CGFloat>.size, value: p.baseAddress!)
+            return CTParagraphStyleCreate(&setting, 1)
+        }
+        let attrs = [kCTFontAttributeName: font, kCTForegroundColorFromContextAttributeName: true,
+                     kCTVerticalFormsAttributeName: true, kCTKernAttributeName: settings.kern,
+                     kCTParagraphStyleAttributeName: paragraph] as CFDictionary
+        let attributed = CFAttributedStringCreate(nil, normalized as CFString, attrs)!
+        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
+        let total = CFAttributedStringGetLength(attributed)
+        // 枠が足りないと、CoreText は折り返したり、はみ出た列を描かなかったりする（フォントによって列の間隔が
+        // 行の高さより広い。システムのフォントの和文など）。全部が入るまで枠を広げて組み直す
+        var colHeight = ceil(longest * 1.25 + em * 2)
+        var areaWidth = ceil(max(pitch, lineHeight(font)) * CGFloat(lines.count) * 1.5 + em * 2)
+        var frame: CTFrame
+        var tries = 0
+        while true {
+            frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0),
+                                             CGPath(rect: CGRect(x: 0, y: 0, width: areaWidth, height: colHeight), transform: nil),
+                                             [kCTFrameProgressionAttributeName: CTFrameProgression.rightToLeft.rawValue] as CFDictionary)
+            let visible = CTFrameGetVisibleStringRange(frame)
+            let columns = (CTFrameGetLines(frame) as? [CTLine])?.count ?? 0
+            if (visible.location + visible.length >= total && columns <= lines.count) || tries >= 6 { break }
+            if columns > lines.count { colHeight *= 1.6 } else { areaWidth *= 2 }
+            tries += 1
+        }
         let left = topRight.x - areaWidth
         let bx = Int(floor(left)) - Int(pad), by = Int(floor(topRight.y)) - Int(pad)
         let fx = left - floor(left), fy = topRight.y - floor(topRight.y)
         let w = Int(areaWidth + fx) + Int(pad) * 2 + 1
         let h = Int(colHeight + fy) + Int(pad) * 2 + 1
-        let attrs = [kCTFontAttributeName: font, kCTForegroundColorFromContextAttributeName: true,
-                     kCTVerticalFormsAttributeName: true] as CFDictionary
-        let framesetter = CTFramesetterCreateWithAttributedString(CFAttributedStringCreate(nil, normalized as CFString, attrs)!)
         // CG の座標は上向き。枠の上端を基準点の高さに、右端を基準点の x に合わせる
         let rect = CGRect(x: pad + fx, y: CGFloat(h) - pad - fy - colHeight, width: areaWidth, height: colHeight)
-        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), CGPath(rect: rect, transform: nil),
-                                             [kCTFrameProgressionAttributeName: CTFrameProgression.rightToLeft.rawValue] as CFDictionary)
+        frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), CGPath(rect: rect, transform: nil),
+                                         [kCTFrameProgressionAttributeName: CTFrameProgression.rightToLeft.rawValue] as CFDictionary)
         var data = [UInt8](repeating: 0, count: w * h)
         data.withUnsafeMutableBytes { buf in
             guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
@@ -188,9 +254,10 @@ public enum TextRasterizer {
         let font = settings.font
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
         // 色は描くときのコンテキストの塗りの色（白）を使う
-        let attrs = [kCTFontAttributeName: font, kCTForegroundColorFromContextAttributeName: true] as CFDictionary
+        let attrs = [kCTFontAttributeName: font, kCTForegroundColorFromContextAttributeName: true,
+                     kCTKernAttributeName: settings.kern] as CFDictionary
         let ctLines = lines.map { CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, String($0) as CFString, attrs)!) }
-        let lh = lineHeight(font)
+        let lh = settings.linePitch(font)
         let ascent = CTFontGetAscent(font)
         // 字形は送り幅や行の高さからはみ出すことがある（斜体・装飾など）ので余白をとる
         let pad = ceil(CTFontGetSize(font) * 0.5) + 2

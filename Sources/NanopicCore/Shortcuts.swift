@@ -62,6 +62,8 @@ public struct ShortcutMap: Codable, Equatable, Sendable {
         .init(KeyChord("h"), .tool(.hand)),
         .init(KeyChord("z"), .tool(.zoom)),
         .init(KeyChord("t"), .tool(.text)),
+        // CLIP STUDIO の操作ツールと同じ O
+        .init(KeyChord("o"), .tool(.object)),
     ])
 
     public func target(for chord: KeyChord) -> ShortcutTarget? {

@@ -5476,6 +5476,196 @@
           }
         }
       }
+    },
+    "レイヤー「%@」を選びました" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected layer “%@”"
+          }
+        }
+      }
+    },
+    "字間" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letter Spacing"
+          }
+        }
+      }
+    },
+    "行間" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line Spacing"
+          }
+        }
+      }
+    },
+    "字間は 1/1000 em（Photoshop のトラッキングと同じ）、行間はフォントの行の高さに対する割合" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letter spacing is in 1/1000 em (same as Photoshop tracking); line spacing is relative to the font's line height"
+          }
+        }
+      }
+    },
+    "ペンの押し具合で、太さ・濃さがどう変わるか" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How pen pressure changes size and opacity"
+          }
+        }
+      }
+    },
+    "1 つ 1 つのスタンプ（先端）の形と向き。間隔ごとに押して線にする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shape and direction of each stamp (tip). Stamps are placed at the spacing to form a line"
+          }
+        }
+      }
+    },
+    "下の色を拾って、混ぜながら描く" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picks up the colors underneath and blends them as you paint"
+          }
+        }
+      }
+    },
+    "なぞった所の下の絵をぼかす" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blurs the image under the stroke"
+          }
+        }
+      }
+    },
+    "なぞった所の絵を押し出す・縮める・ねじる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pushes, pinches or twists the image under the stroke"
+          }
+        }
+      }
+    },
+    "描画色にする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Main Color"
+          }
+        }
+      }
+    },
+    "文字レイヤーをクリックで選ぶ。ドラッグ・矢印キーで移動、ダブルクリックで文字を直す\n⌘⇧+クリック（どのツールでも）で、その画素のレイヤーを選ぶ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a text layer to select it. Drag or use the arrow keys to move it; double-click to edit the text.\n⌘⇧-click (with any tool) selects the layer under that pixel"
+          }
+        }
+      }
+    },
+    "今の設定で、筆圧を弱→強→弱に変えて描いた見本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample stroke with the current settings, pressure going light → strong → light"
+          }
+        }
+      }
+    },
+    "大きいブラシなので %.0f%% に縮めて表示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large brush: shown at %.0f%%"
+          }
+        }
+      }
+    },
+    "太さ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "筆圧 →" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressure →"
+          }
+        }
+      }
+    },
+    "先端の形（角度・扁平率を当てたもの）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tip shape (with angle and roundness applied)"
+          }
+        }
+      }
+    },
+    "オブジェクト選択" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Object Selection"
+          }
+        }
+      }
+    },
+    "文字レイヤーの移動" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Text Layer"
+          }
+        }
+      }
+    },
+    "文字レイヤーを選んでドラッグで動かす。2 回タップで文字を直す" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a text layer and drag to move it. Double-tap to edit the text"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

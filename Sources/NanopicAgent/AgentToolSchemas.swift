@@ -150,6 +150,14 @@ let coreToolSchemas = ##"""
           "description": "縦書き（列は右から左）。省略すると文字ツールの設定",
           "type": "boolean"
         },
+        "tracking": {
+          "description": "字間（1/1000 em。Photoshop のトラッキングと同じ）。0 でフォントのまま",
+          "type": "number"
+        },
+        "line_spacing": {
+          "description": "行間（フォントの行の高さに対する倍率。縦書きでは列の間）。1 でフォントのまま",
+          "type": "number"
+        },
         "x": {
           "type": "number"
         },
@@ -409,6 +417,14 @@ let coreToolSchemas = ##"""
         },
         "vertical": {
           "type": "boolean"
+        },
+        "tracking": {
+          "description": "字間（1/1000 em。Photoshop のトラッキングと同じ）。0 でフォントのまま",
+          "type": "number"
+        },
+        "line_spacing": {
+          "description": "行間（フォントの行の高さに対する倍率。縦書きでは列の間）。1 でフォントのまま",
+          "type": "number"
         },
         "x": {
           "type": "number"

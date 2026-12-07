@@ -28,6 +28,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         case lassoFill(erase: Bool)
         case move(startCanvas: CGPoint, startParams: TransformParams)
         case transform(handle: TransformHandle, startCanvas: CGPoint, startParams: TransformParams)
+        /// オブジェクト選択で文字レイヤーを動かしている
+        case object(start: CGPoint)
     }
 
     private var drag: Drag?
@@ -466,6 +468,19 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
             pick(vp)
         case .text:
             textTapped(at: cp)
+        case .object:
+            // 文字レイヤーを選んでドラッグで動かす。2 回タップで文字を直す
+            guard let id = editor.textLayer(at: cp) else {
+                if textEntry != nil { finishText(commit: true) }
+                return false
+            }
+            if t.tapCount >= 2 {
+                textTapped(at: cp)
+            } else {
+                if textEntry != nil { finishText(commit: true) }
+                editor.setActiveLayer(id)
+                if editor.beginObjectMove(id) { startDrag(.object(start: cp), t) }
+            }
         default:
             break
         }
@@ -555,6 +570,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
             if let last = lassoPoints.last, hypot(last.x - cp.x, last.y - cp.y) * zoom > 1.5 {
                 lassoPoints.append(cp)
             }
+        case let .object(start):
+            editor.moveObject(by: CGPoint(x: cp.x - start.x, y: cp.y - start.y))
         case let .move(startCanvas, startParams):
             // 移動は整数ピクセル単位（再サンプリングでぼけないように）
             var p = startParams
@@ -601,6 +618,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
             }
         case let .lassoFill(erase):
             if let path = closedLasso() { editor.lassoFill(path: path, erase: erase) }
+        case .object:
+            editor.endObjectMove()
         default:
             break
         }
@@ -615,6 +634,7 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     }
 
     private func clearDrag() {
+        editor.endObjectMove()
         drag = nil
         lassoPoints = []
         shapePreview = nil
@@ -816,7 +836,7 @@ extension PadCanvasView: UITextFieldDelegate {
         } onChange: { [weak self] in
             DispatchQueue.main.async {
                 guard let self else { return }
-                if self.editor.tool != .text { self.finishText(commit: true) }
+                if self.editor.tool != .text && self.editor.tool != .object { self.finishText(commit: true) }
                 self.observeTool()
             }
         }

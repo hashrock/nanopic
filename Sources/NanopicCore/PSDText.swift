@@ -76,6 +76,15 @@ enum PSDTypeTool {
         let fill: ED = .dict([("Type", .literal("1")), ("Values", .numbers(["1.0", float(Double(c.x)), float(Double(c.y)), float(Double(c.z))]))])
         // システムのフォントは内部の名前（.SFNS… など）になり、ほかのアプリでは見つからない。代わりにヒラギノ角ゴを書く
         let fontName = t.postScriptName.hasPrefix(".") ? "HiraginoSans-W3" : t.postScriptName
+        // 字間（Tracking は 1/1000 em）と行間（Leading は pt。自動の行送りをやめる）は、変えたときだけ書く
+        var styleData: [(String, ED)] = [("Font", .literal("1")), ("FontSize", .literal(float(pointSize)))]
+        if t.lineSpacing != 1 {
+            let scale = pointSize > 0 ? t.size / pointSize : 1
+            let leading = Double(t.settings.linePitch(t.settings.font)) / scale
+            styleData += [("AutoLeading", .literal("false")), ("Leading", .literal(float(leading)))]
+        }
+        if t.tracking != 0 { styleData.append(("Tracking", .literal(String(Int(t.tracking.rounded()))))) }
+        styleData += [("AutoKerning", .literal("true")), ("Kerning", .literal("0")), ("FillColor", fill)]
         let adjustments: ED = .dict([("Axis", .numbers(["1.0", "0.0", "1.0"])), ("XY", .numbers(["0.0", "0.0"]))])
         let paragraphProps: ED = .dict([
             ("Justification", .literal("0")), ("FirstLineIndent", .literal("0.0")), ("StartIndent", .literal("0.0")),
@@ -148,13 +157,7 @@ enum PSDTypeTool {
                 ])),
                 ("StyleRun", .dict([
                     ("DefaultRunData", .dict([("StyleSheet", .dict([("StyleSheetData", .dict([]))]))])),
-                    ("RunArray", .array([.dict([("StyleSheet", .dict([("StyleSheetData", .dict([
-                        ("Font", .literal("1")),
-                        ("FontSize", .literal(float(pointSize))),
-                        ("AutoKerning", .literal("true")),
-                        ("Kerning", .literal("0")),
-                        ("FillColor", fill),
-                    ]))]))])])),
+                    ("RunArray", .array([.dict([("StyleSheet", .dict([("StyleSheetData", .dict(styleData))]))])])),
                     ("RunLengthArray", .numbers([length])),
                     ("IsJoinable", .literal("2")),
                 ])),
