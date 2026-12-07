@@ -926,9 +926,8 @@ extension PadCanvasView: UITextFieldDelegate {
         field.bounds = CGRect(x: 0, y: 0, width: width, height: ceil(TextRasterizer.lineHeight(ct)))
         let p = e.origin.applying(canvasToView)
         if vertical {
-            // 基準点（右上）の左に、1 列目と重ならないよう離して置く
-            let gap = CGFloat(settings.size) * zoom + 8
-            field.center = CGPoint(x: p.x - gap - width, y: p.y)
+            // 縦書きの文字は基準点（右上）から左へ伸びるので、入力欄は基準点の右に置く（打っても位置が動かない）
+            field.center = CGPoint(x: p.x + 8, y: p.y)
         } else {
             field.center = p
         }

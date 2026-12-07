@@ -5457,12 +5457,12 @@
         }
       }
     },
-    "クリックした所に文字レイヤーを作る。文字レイヤーをクリックすると直せる\n⌥Return で改行、Return で確定、Esc で取り消し" : {
+    "クリックした所に文字レイヤーを作る。文字レイヤーをクリックすると直せる\nReturn で改行、⌘Return で確定、Esc で取り消し" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click to create a text layer. Click a text layer to edit it.\n⌥Return for a new line, Return to commit, Esc to cancel"
+            "value" : "Click to create a text layer. Click a text layer to edit it.\nReturn for a new line, ⌘Return to commit, Esc to cancel"
           }
         }
       }
