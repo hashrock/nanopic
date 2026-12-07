@@ -815,20 +815,24 @@ final class PadTextEntry {
     }
 }
 
-/// 文字の入力欄。Esc（ハードウェアキーボード）で取り消す
-final class PadTextField: UITextField {
+/// 文字の入力欄。Return で改行。ハードウェアキーボードでは ⌘Return で確定、Esc で取り消す
+final class PadTextField: UITextView {
     var onEscape: (() -> Void)?
+    var onCommit: (() -> Void)?
 
     override var keyCommands: [UIKeyCommand]? {
         let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape))
         esc.wantsPriorityOverSystemBehavior = true
-        return [esc]
+        let commit = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(commit))
+        commit.wantsPriorityOverSystemBehavior = true
+        return [esc, commit]
     }
 
     @objc private func escape() { onEscape?() }
+    @objc private func commit() { onCommit?() }
 }
 
-extension PadCanvasView: UITextFieldDelegate {
+extension PadCanvasView: UITextViewDelegate {
     /// ツールを替えたら入力中の文字を確定する
     fileprivate func observeTool() {
         withObservationTracking {
@@ -866,20 +870,27 @@ extension PadCanvasView: UITextFieldDelegate {
             editor.setActiveLayer(id)
             editor.hiddenTextLayerID = id
         }
-        let field = PadTextField()
-        field.text = original?.string
-        field.borderStyle = .none
+        // 大きさを layoutManager で測るので TextKit 1 にする
+        let field = PadTextField(usingTextLayoutManager: false)
+        field.text = original?.string ?? ""
         field.backgroundColor = .clear
+        field.isScrollEnabled = false
+        field.textContainerInset = .zero
+        field.textContainer.lineFragmentPadding = 0
+        field.textContainer.widthTracksTextView = false
+        field.textContainer.heightTracksTextView = false
+        field.textContainer.size = CGSize(width: 1e6, height: 1e6)
         field.autocorrectionType = .no
         field.spellCheckingType = .no
         field.autocapitalizationType = .none
-        field.returnKeyType = .done
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
         field.delegate = self
         field.layer.borderWidth = 1
         field.layer.borderColor = tintColor.withAlphaComponent(0.7).cgColor
         field.layer.anchorPoint = .zero
         field.onEscape = { [weak self] in self?.finishText(commit: false) }
-        field.addTarget(self, action: #selector(textChanged), for: .editingChanged)
+        field.onCommit = { [weak self] in self?.finishText(commit: true) }
         let bar = makeTextBar()
         addSubview(field)
         addSubview(bar)
@@ -899,6 +910,8 @@ extension PadCanvasView: UITextFieldDelegate {
         textFontButton = nil
         textSizeLabel = nil
         textVerticalButton = nil
+        // 変換中の文字は、そのまま確定してから読む
+        if e.field.markedTextRange != nil { e.field.unmarkText() }
         let content = e.content(editor)
         e.field.delegate = nil
         e.field.resignFirstResponder()
@@ -917,7 +930,10 @@ extension PadCanvasView: UITextFieldDelegate {
         state.savePreferences()
     }
 
-    @objc private func textChanged() { updateTextAppearance() }
+    func textViewDidChange(_ textView: UITextView) { updateTextAppearance() }
+
+    /// 変換中の文字が変わったときも大きさを合わせる
+    func textViewDidChangeSelection(_ textView: UITextView) { updateTextAppearance() }
 
     /// 表示の倍率・回転・描画色・設定に合わせて、入力欄とバーを置き直す
     fileprivate func updateTextAppearance() {
@@ -930,20 +946,46 @@ extension PadCanvasView: UITextFieldDelegate {
             : CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
         let font = ct as UIFont
         let field = e.field
-        field.font = font
+        let color: UIColor
         if vertical {
-            field.textColor = .label
+            color = .label
             field.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
         } else {
             let c = content.color
-            field.textColor = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+            color = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
             field.backgroundColor = .clear
         }
-        let text = (field.text?.isEmpty ?? true) ? " " : (field.text ?? " ")
-        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + max(12, font.pointSize * 0.5)
+        // 横書きは字間・行間も描く文字と同じにする（行間は行の下に足す。詰めるときは行の高さを決める）
+        let natural = TextRasterizer.lineHeight(ct)
+        let para = NSMutableParagraphStyle()
+        if !vertical {
+            let spacing = CGFloat(min(max(settings.lineSpacing, TextSettings.lineSpacingRange.lowerBound), TextSettings.lineSpacingRange.upperBound))
+            if spacing >= 1 {
+                para.lineSpacing = natural * (spacing - 1)
+            } else {
+                para.minimumLineHeight = natural * spacing
+                para.maximumLineHeight = natural * spacing
+            }
+        }
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: para,
+                                                    .kern: vertical ? 0 : settings.kern * zoom]
+        field.typingAttributes = attrs
+        field.tintColor = vertical ? tintColor : color
+        let storage = field.textStorage
+        if storage.length > 0 {
+            // 変換中の下線などは残すよう、足すだけにする
+            storage.beginEditing()
+            storage.addAttributes(attrs, range: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+        }
+        field.layoutManager.ensureLayout(for: field.textContainer)
+        let used = field.layoutManager.usedRect(for: field.textContainer)
+        // 次の文字とカーソルが見えるよう、文字の進む向きに少し余白をとる
+        let width = ceil(used.width) + max(12, font.pointSize * 0.5)
+        let height = max(ceil(used.height), ceil(natural))
         // 入力欄の左上を文字の左上（描く位置）に合わせ、キャンバスの回転にも合わせる（anchorPoint は左上）
         field.transform = .identity
-        field.bounds = CGRect(x: 0, y: 0, width: width, height: ceil(TextRasterizer.lineHeight(ct)))
+        field.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let p = e.origin.applying(canvasToView)
         if vertical {
             // 縦書きの文字は基準点（右上）から左へ伸びるので、入力欄は基準点の右に置く（打っても位置が動かない）
@@ -954,7 +996,7 @@ extension PadCanvasView: UITextFieldDelegate {
         field.transform = CGAffineTransform(rotationAngle: rotation)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if vertical, !(field.text ?? "").isEmpty, let (img, r) = Editor.textPreviewImage(content) {
+        if vertical, !field.text.isEmpty, let (img, r) = Editor.textPreviewImage(content) {
             e.preview.contents = img
             e.preview.isHidden = false
             e.preview.setAffineTransform(.identity)
@@ -1052,10 +1094,5 @@ extension PadCanvasView: UITextFieldDelegate {
         let r = TextSettings.sizeRange
         editor.textSettings.size = min(max((editor.textSettings.size * factor).rounded(), r.lowerBound), r.upperBound)
         updateTextAppearance()
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        finishText(commit: true)
-        return false
     }
 }
