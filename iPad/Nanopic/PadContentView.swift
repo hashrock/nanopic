@@ -38,6 +38,8 @@ struct PadContentView: View {
     @State private var savingAs = false
     /// 保存していない変更があるのに閉じようとしている書類（保存するか聞く）
     @State private var confirmClose: PadDocument?
+    /// 作品の今のページを消してよいか聞いている
+    @State private var confirmDeletePage = false
 
     enum ImportKind: Identifiable {
         case open, layer
@@ -155,6 +157,13 @@ struct PadContentView: View {
             Button("変更を破棄", role: .destructive) { state.closeDocument(doc) }
             Button("キャンセル", role: .cancel) {}
         }
+        .confirmationDialog(L("\(state.currentPageIndex + 1) ページ目を削除しますか？"), isPresented: $confirmDeletePage,
+                            titleVisibility: .visible) {
+            Button("削除", role: .destructive) { state.deleteCurrentPage() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("ページの削除は取り消せません。")
+        }
         .alert(state.failure?.title ?? "", isPresented: Binding(get: { state.failure != nil }, set: { if !$0 { state.failure = nil } }),
                presenting: state.failure) { _ in
             Button("OK") { state.failure = nil }
@@ -256,12 +265,23 @@ struct PadContentView: View {
                 Button { export(.psd, saveAs: true) } label: { Label("名前を付けて保存…", systemImage: "square.and.arrow.down.on.square") }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                     .disabled(state.activeDocument.book != nil)
-                if state.pageIDs.count > 1 {
-                    Divider()
-                    Button { state.showAdjacentPage(forward: false) } label: { Label("前のページ", systemImage: "chevron.up") }
-                        .disabled(state.currentPageIndex == 0)
-                    Button { state.showAdjacentPage(forward: true) } label: { Label("次のページ", systemImage: "chevron.down") }
-                        .disabled(state.currentPageIndex >= state.pageIDs.count - 1)
+                Divider()
+                if state.activeDocument.book == nil {
+                    Button { state.makeWork() } label: { Label("作品にする", systemImage: "book.closed") }
+                } else {
+                    Menu {
+                        Button { state.showAdjacentPage(forward: false) } label: { Label("前のページ", systemImage: "chevron.up") }
+                            .disabled(state.currentPageIndex == 0)
+                        Button { state.showAdjacentPage(forward: true) } label: { Label("次のページ", systemImage: "chevron.down") }
+                            .disabled(state.currentPageIndex >= state.pageIDs.count - 1)
+                        Divider()
+                        Button { state.addPage() } label: { Label("ページを追加", systemImage: "plus.rectangle.portrait") }
+                        Button { state.duplicatePage() } label: { Label("ページを複製", systemImage: "plus.rectangle.on.rectangle") }
+                        Button(role: .destructive) { confirmDeletePage = true } label: { Label("このページを削除…", systemImage: "trash") }
+                            .disabled(state.pageIDs.count <= 1)
+                    } label: {
+                        Label("ページ（\(state.currentPageIndex + 1) / \(state.pageIDs.count)）", systemImage: "book.pages")
+                    }
                 }
                 Button { export(.psd) } label: { Label("PSD を書き出し…", systemImage: "square.and.arrow.up") }
                 Button { export(.png) } label: { Label("PNG を書き出し…", systemImage: "photo") }

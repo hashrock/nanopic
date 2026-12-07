@@ -5716,6 +5716,56 @@
           }
         }
       }
+    },
+    "ページを追加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Page"
+          }
+        }
+      }
+    },
+    "このページを削除…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Page…"
+          }
+        }
+      }
+    },
+    "ページ（%lld / %lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page (%1$lld / %2$lld)"
+          }
+        }
+      }
+    },
+    "作品にしました。保存すると .npic になります" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converted to a work. Saving will create a .npic file."
+          }
+        }
+      }
+    },
+    "ページを複製できませんでした" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t duplicate the page"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

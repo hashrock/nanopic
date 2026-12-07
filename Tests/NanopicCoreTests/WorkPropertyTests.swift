@@ -113,7 +113,8 @@ final class WorkPropertyTests: XCTestCase {
         var model = Model()
         model.ids = book.pageIDs
         model.pages[book.pageIDs[0]] = PageModel()
-        model.dirty = false
+        // まだ作品として保存していないので、保存が要る
+        model.dirty = true
         /// 保存した場所ごとの、保存したときの参照モデル
         var saved: [URL: Model] = [:]
         var counter = 0

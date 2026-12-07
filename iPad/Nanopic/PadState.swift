@@ -20,7 +20,7 @@ final class PadDocument: Identifiable {
     let id = UUID()
     /// 今のページ（作品でなければ書類そのもの）の Editor
     var editor: Editor
-    /// 作品（.npic）。iPad では作品を作らず、Mac で作った作品を開いて描き足す（docs/npic.md）
+    /// 作品（.npic）。開いた作品か、書類メニューの「作品にする」で作ったもの（docs/npic.md）
     var book: WorkBook?
     /// 開いているファイル名（タイトル表示用）
     var name: String
@@ -624,12 +624,54 @@ final class PadState {
 
     /// 前後のページへ（作品のとき）。表示の位置はそのまま
     func showAdjacentPage(forward: Bool) {
-        let doc = activeDocument
-        guard let book = doc.book else { return }
+        guard let book = activeDocument.book else { return }
         let i = currentPageIndex + (forward ? 1 : -1)
         guard book.pageIDs.indices.contains(i) else { return }
+        showPage(book.pageIDs[i])
+    }
+
+    /// 今の書類を作品にする（Mac の「ファイル > 作品にする」と同じ）。保存すると .npic になり、元の PSD は残る
+    func makeWork() {
+        let doc = activeDocument
+        guard doc.book == nil else { return }
+        doc.book = WorkBook(editor: doc.editor)
+        doc.isLaunchPlaceholder = false
+        show(L("作品にしました。保存すると .npic になります"))
+    }
+
+    /// 今のページの次に白紙のページを足し、そこへ切り替える（大きさは今のページと同じ）
+    func addPage() {
+        guard let book = activeDocument.book else { return }
+        showPage(book.addPage(after: editor.workPageID, width: editor.doc.width, height: editor.doc.height))
+    }
+
+    /// 今のページを複製して次に置き、そこへ切り替える
+    func duplicatePage() {
+        guard let book = activeDocument.book, let current = editor.workPageID else { return }
+        canvas?.cancelInteraction()
+        editor.commitTransform()
         do {
-            let next = try book.editor(book.pageIDs[i])
+            showPage(try book.duplicatePage(current))
+        } catch {
+            showFailure(L("ページを複製できませんでした"), error)
+        }
+    }
+
+    /// 今のページを消す（取り消せない。確かめるのは画面の側）。最後の 1 ページは消せない
+    func deleteCurrentPage() {
+        guard let book = activeDocument.book, book.pageIDs.count > 1,
+              let id = editor.workPageID, let i = book.pageIDs.firstIndex(of: id) else { return }
+        showPage(book.pageIDs[i + 1 < book.pageIDs.count ? i + 1 : i - 1])
+        guard editor.workPageID != id else { return }
+        book.deletePage(id)
+    }
+
+    /// 作品のページへ切り替える。表示の位置はそのまま
+    func showPage(_ id: UUID) {
+        let doc = activeDocument
+        guard let book = doc.book, id != doc.editor.workPageID else { return }
+        do {
+            let next = try book.editor(id)
             let old = doc.editor
             canvas?.cancelInteraction()
             old.commitTransform()

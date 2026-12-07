@@ -136,8 +136,9 @@ public final class WorkBook {
         _ = try editor(pageIDs[0])
     }
 
-    /// 保存していない変更がある（どれかのページ、またはページの構成）
-    public var isDirty: Bool { structureChanged || editors.values.contains { $0.isDirty } }
+    /// 保存していない変更がある（どれかのページ、またはページの構成）。まだ作品として保存していなければいつも true
+    /// （保存済みの PSD から作った作品も、.npic を書くまでは保存が要る。iPad の自動保存もこれを見る）
+    public var isDirty: Bool { url == nil || structureChanged || editors.values.contains { $0.isDirty } }
 
     /// 読み込んであるページの Editor
     public func loadedEditor(_ id: UUID) -> Editor? { editors[id] }
