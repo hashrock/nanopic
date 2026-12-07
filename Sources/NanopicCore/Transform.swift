@@ -97,11 +97,12 @@ public final class FloatingTransform: @unchecked Sendable {
                 let tr = key.rect.intersection(bounds)
                 let nt = selection != nil ? Tile(copying: t, gen: -1) : nil
                 let src = t.rgba(scratch)
+                let sel = selection.map { $0.tilePointer(key) }   // nil = 選択範囲なし、.some(nil) = 全部選ばれている
                 for y in tr.minY..<tr.maxY {
                     for x in tr.minX..<tr.maxX {
                         let so = ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
                         let dO = ((y - bounds.y) * bounds.width + (x - bounds.x)) * 4
-                        let m: Int = selection.map { Int($0.value(x, y)) } ?? 255
+                        let m: Int = sel.map { $0.map { Int($0[so / 4]) } ?? 255 } ?? 255
                         if m == 0 { continue }
                         for c in 0..<4 {
                             let v = Int(src[so + c])

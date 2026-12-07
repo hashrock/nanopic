@@ -557,7 +557,7 @@ public final class AgentToolbox {
         let m = SelectionMask.fromPath(path.copy(strokingWithWidth: CGFloat(width), lineCap: .round, lineJoin: .round, miterLimit: 1),
                                        width: doc.width, height: doc.height, antialias: false)
         if !m.isEmpty {
-            editor.paintMasks([Editor.MaskPaint(bounds: m.bounds, color: SIMD3(0, 0, 0)) { x, y in m.value(x, y) }], layerID: lid, label: "閉じ線")
+            editor.paintMasks([Editor.MaskPaint(mask: m, color: SIMD3(0, 0, 0))], layerID: lid, label: "閉じ線")
         }
         if node.visible { editor.setLayerProperty(lid, label: "閉じ線を隠す") { $0.visible = false } }
         var ref = gapReference ?? []
@@ -631,16 +631,11 @@ public final class AgentToolbox {
         if let g = try a.int("gap_close") { s.gapClose = g }
         if let e = try a.int("expand") { s.expand = e }
         let seed = editor.pickColor(x: x, y: y)
-        let (mask, bounds) = editor.regionMask(at: x, y, using: s)
-        guard !bounds.isEmpty else { return [.text("塗る範囲がありませんでした")] }
-        let w = editor.doc.width
-        editor.paintMasks([Editor.MaskPaint(bounds: bounds, color: try a.color("color") ?? editor.mainColor) { x, y in mask[y * w + x] }],
+        let mask = editor.regionMask(at: x, y, using: s)
+        guard !mask.isEmpty else { return [.text("塗る範囲がありませんでした")] }
+        editor.paintMasks([Editor.MaskPaint(mask: mask, color: try a.color("color") ?? editor.mainColor)],
                           layerID: lid, label: "塗りつぶし")
-        var area = 0
-        for yy in bounds.minY..<bounds.maxY {
-            for xx in bounds.minX..<bounds.maxX where mask[yy * w + xx] != 0 { area += 1 }
-        }
-        var out: [String: Any] = ["area": area, "bounds": Self.rectJSON(bounds), "seed_color": seed.map(Self.hex) as Any? ?? NSNull()]
+        var out: [String: Any] = ["area": mask.nonzeroCount, "bounds": Self.rectJSON(mask.bounds), "seed_color": seed.map(Self.hex) as Any? ?? NSNull()]
         // 線の上から塗ると、つながった線全体を塗ってしまう
         if let c = seed, (c.x + c.y + c.z) / 3 < 0.5 {
             out["warning"] = "起点 (\(x), \(y)) は暗い色（線の上の可能性）です。つながった線全体を塗ったかもしれません。意図と違えば undo して、線の内側の点で塗り直してください"
@@ -658,7 +653,7 @@ public final class AgentToolbox {
         let m = SelectionMask.fromPath(path, width: editor.doc.width, height: editor.doc.height, antialias: try a.bool("antialias") ?? true)
         guard !m.isEmpty else { return [.text("範囲がキャンバスの外です")] }
         let erase = try a.bool("erase") ?? false
-        editor.paintMasks([Editor.MaskPaint(bounds: m.bounds, color: try a.color("color") ?? editor.mainColor, erase: erase) { x, y in m.value(x, y) }],
+        editor.paintMasks([Editor.MaskPaint(mask: m, color: try a.color("color") ?? editor.mainColor, erase: erase)],
                           layerID: lid, label: erase ? "投げなわ消しゴム" : "投げなわ塗り")
         return [.text(erase ? "消しました" : "塗りました")]
     }

@@ -343,6 +343,8 @@ public final class Editor {
             }
         }
         collect(b.layers)
+        // 選択範囲もタイルごとに共有する（足す・引くで変わらなかったタイルは前の選択範囲と同じもの）
+        for t in b.selection?.tiles.values ?? [:].values { shared.insert(ObjectIdentifier(t)) }
         var bytes = 0
         func count(_ nodes: [LayerNode]) {
             for n in nodes {
@@ -351,10 +353,8 @@ public final class Editor {
             }
         }
         count(a.layers)
-        if let s = a.selection, s.data.withUnsafeBufferPointer({ p in
-            b.selection?.data.withUnsafeBufferPointer { $0.baseAddress == p.baseAddress } ?? false
-        }) == false {
-            bytes += s.data.count
+        for t in a.selection?.tiles.values ?? [:].values where shared.insert(ObjectIdentifier(t)).inserted {
+            bytes += t.byteCount
         }
         return bytes
     }
@@ -686,26 +686,21 @@ public final class Editor {
         }
     }
 
-    private func regionMask(at x: Int, _ y: Int, settings: FillSettings) -> (mask: [UInt8], bounds: IntRect) {
-        var (mask, bounds) = FloodFill.mask(source: fillSource(settings.reference), width: doc.width, height: doc.height,
-                                            seedX: x, seedY: y, tolerance: settings.tolerance,
-                                            contiguous: settings.contiguous, gapClose: settings.gapClose)
-        if bounds.isEmpty { return (mask, bounds) }
-        if settings.expand > 0 {
-            FloodFill.dilate(&mask, doc.width, doc.height, radius: settings.expand, value: 255)
-            bounds = bounds.insetBy(-settings.expand).intersection(doc.bounds)
-        } else if settings.expand < 0 {
-            FloodFill.erode(&mask, doc.width, doc.height, radius: -settings.expand)
-        }
-        return (mask, bounds)
+    private func regionMask(at x: Int, _ y: Int, settings: FillSettings) -> SelectionMask {
+        let mask = FloodFill.region(source: fillSource(settings.reference), width: doc.width, height: doc.height,
+                                    seedX: x, seedY: y, tolerance: settings.tolerance,
+                                    contiguous: settings.contiguous, gapClose: settings.gapClose)
+        if settings.expand > 0 { return mask.dilated(radius: settings.expand) }
+        if settings.expand < 0 { return mask.eroded(radius: -settings.expand) }
+        return mask
     }
 
     public func fill(atX x: Int, y: Int) {
         commitTransform()
         guard canPaintOnActiveLayer, let layer = doc.activeLayer, doc.bounds.contains(x, y) else { return }
-        let (mask, bounds) = regionMask(at: x, y, settings: fillSettings)
-        if bounds.isEmpty { return }
-        paintMask(mask, bounds: bounds, layerID: layer.id, label: L("塗りつぶし"))
+        let mask = regionMask(at: x, y, settings: fillSettings)
+        if mask.isEmpty { return }
+        paintMasks([MaskPaint(mask: mask, color: mainColor)], layerID: layer.id, label: L("塗りつぶし"))
     }
 
     /// 閉じたパスの内側を描画色で塗る（erase: true なら消す）。選択範囲があればさらに制限。
@@ -714,14 +709,8 @@ public final class Editor {
         guard canPaintOnActiveLayer, let layer = doc.activeLayer else { return }
         let m = SelectionMask.fromPath(path, width: doc.width, height: doc.height, antialias: lassoFillAntialias)
         if m.isEmpty { return }
-        paintMask(m.data, bounds: m.bounds, layerID: layer.id, label: erase ? L("投げなわ消しゴム") : L("投げなわ塗り"), erase: erase)
-    }
-
-    /// マスク（0...255）の範囲を描画色で塗る（erase: true なら消す）。選択範囲があればさらに制限。
-    private func paintMask(_ mask: [UInt8], bounds: IntRect, layerID: UUID, label: String, erase: Bool = false) {
-        let w = doc.width
-        paintMasks([MaskPaint(bounds: bounds, color: mainColor, erase: erase) { x, y in mask[y * w + x] }],
-                   layerID: layerID, label: label)
+        paintMasks([MaskPaint(mask: m, color: mainColor, erase: erase)], layerID: layer.id,
+                   label: erase ? L("投げなわ消しゴム") : L("投げなわ塗り"))
     }
 
     /// 範囲と、その中の各画素の塗る量（0...255）
@@ -730,12 +719,19 @@ public final class Editor {
         public var color: SIMD3<Float>
         public var erase: Bool
         public var alpha: (Int, Int) -> UInt8
+        /// あれば alpha の代わりに、このマスクをタイルごとに読む（速い）
+        public var mask: SelectionMask?
 
         public init(bounds: IntRect, color: SIMD3<Float>, erase: Bool = false, alpha: @escaping (Int, Int) -> UInt8) {
             self.bounds = bounds
             self.color = color
             self.erase = erase
             self.alpha = alpha
+        }
+
+        public init(mask: SelectionMask, color: SIMD3<Float>, erase: Bool = false) {
+            self.init(bounds: mask.bounds, color: color, erase: erase) { x, y in mask.value(x, y) }
+            self.mask = mask
         }
     }
 
@@ -757,12 +753,19 @@ public final class Editor {
                 all = all.union(bounds)
                 for key in bounds.tileKeys {
                     if (lockAlpha || erase) && l.tiles[key] == nil { continue }
+                    // マスク・選択範囲はタイルごとに読む（nil = 全部 255）
+                    let mp = item.mask.map { $0.tilePointer(key) }
+                    let sp = sel?.tilePointer(key)
+                    if case .some(.some(let p)) = mp, p == UnsafePointer(MaskTile.zeros) { continue }
+                    if let sp, sp == UnsafePointer(MaskTile.zeros) { continue }
                     let t = l.tiles.mutableTile(key, gen: g)
                     let tr = key.rect.intersection(bounds)
                     for y in tr.minY..<tr.maxY {
                         for x in tr.minX..<tr.maxX {
-                            var a = Float(item.alpha(x, y)) / 255
-                            if let sel { a *= Float(sel.value(x, y)) / 255 }
+                            let li = (y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)
+                            var a: Float
+                            if let mp { a = Float(mp?[li] ?? 255) / 255 } else { a = Float(item.alpha(x, y)) / 255 }
+                            if let sp { a *= Float(sp[li]) / 255 }
                             if a <= 0 { continue }
                             let o = t.pixels + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
                             if erase {
@@ -791,7 +794,7 @@ public final class Editor {
     }
 
     /// 指定した設定で塗りつぶし用の領域マスクを作る（設定は一時的なもので、ツールの設定は変えない）
-    public func regionMask(at x: Int, _ y: Int, using settings: FillSettings) -> (mask: [UInt8], bounds: IntRect) {
+    public func regionMask(at x: Int, _ y: Int, using settings: FillSettings) -> SelectionMask {
         regionMask(at: x, y, settings: settings)
     }
 
@@ -799,15 +802,14 @@ public final class Editor {
     public func fillSelection() {
         commitTransform()
         guard canPaintOnActiveLayer, let layer = doc.activeLayer else { return }
-        let mask = [UInt8](repeating: 255, count: doc.width * doc.height)
-        paintMask(mask, bounds: doc.selection?.bounds ?? doc.bounds, layerID: layer.id, label: L("塗りつぶし"))
+        paintMasks([MaskPaint(bounds: doc.selection?.bounds ?? doc.bounds, color: mainColor) { _, _ in 255 }],
+                   layerID: layer.id, label: L("塗りつぶし"))
     }
 
     public func wandSelect(atX x: Int, y: Int, op: SelectionOp) {
         guard doc.bounds.contains(x, y) else { return }
         commitTransform()
-        let (mask, bounds) = regionMask(at: x, y, settings: wandSettings)
-        let new = SelectionMask(width: doc.width, height: doc.height, data: bounds.isEmpty ? [UInt8](repeating: 0, count: doc.width * doc.height) : mask)
+        let new = regionMask(at: x, y, settings: wandSettings)
         setSelection(SelectionMask.combine(doc.selection, new, op: op), label: L("自動選択"))
     }
 

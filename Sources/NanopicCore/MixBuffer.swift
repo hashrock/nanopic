@@ -438,7 +438,8 @@ public final class MixBuffer: StrokeTarget, @unchecked Sendable {
         }
         let ox = key.x * kTileSize, oy = key.y * kTileSize
         let k: Float = 1.0 / 255.0
-        func run(_ sel: UnsafePointer<UInt8>?, _ selW: Int) {
+        // sel はこのタイルの選択範囲（kTileSize 四方）。nil = 選択範囲なし、または全部選ばれている
+        func run(_ sel: UnsafePointer<UInt8>?) {
             for y in 0..<kTileSize {
                 let gy = oy + y
                 if gy >= height { break }
@@ -454,7 +455,7 @@ public final class MixBuffer: StrokeTarget, @unchecked Sendable {
                         let rgb = w.w > 0.0001 ? SIMD3(w.x, w.y, w.z) / w.w : SIMD3(s.x, s.y, s.z) / max(s.w, 0.0001)
                         w = RGBA(rgb.x * s.w, rgb.y * s.w, rgb.z * s.w, s.w)
                     }
-                    let m: Float = sel.map { Float($0[gy * selW + gx]) * k } ?? 1
+                    let m: Float = sel.map { Float($0[i]) * k } ?? 1
                     let r = s + (w - s) * m
                     if r == s { continue }
                     let n = pixelHash(gx, gy) - 0.5
@@ -466,11 +467,7 @@ public final class MixBuffer: StrokeTarget, @unchecked Sendable {
                 }
             }
         }
-        if let selection {
-            selection.data.withUnsafeBufferPointer { run($0.baseAddress, selection.width) }
-        } else {
-            run(nil, 0)
-        }
+        run(selection?.tilePointer(key))
         return true
     }
 }

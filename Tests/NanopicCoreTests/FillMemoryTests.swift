@@ -37,13 +37,13 @@ final class FillMemoryTests: XCTestCase {
             for (sx, sy) in [(5, 5), (150, 100), (299, 210), (268, 100), (200, 150)] {
                 for (tol, contiguous, gap) in [(Float(0.1), true, 0), (0.5, true, 0), (0.1, false, 0), (0.1, true, 3)] {
                     let a = buf.withUnsafeBufferPointer {
-                        FloodFill.mask(reference: $0.baseAddress!, width: w, height: h, seedX: sx, seedY: sy,
+                        FloodFill.region(reference: $0.baseAddress!, width: w, height: h, seedX: sx, seedY: sy,
                                        tolerance: tol, contiguous: contiguous, gapClose: gap)
                     }
-                    let b = FloodFill.mask(source: ed.fillSource(ref), width: w, height: h, seedX: sx, seedY: sy,
+                    let b = FloodFill.region(source: ed.fillSource(ref), width: w, height: h, seedX: sx, seedY: sy,
                                            tolerance: tol, contiguous: contiguous, gapClose: gap)
                     XCTAssertEqual(a.bounds, b.bounds, "\(ref) (\(sx), \(sy)) \(tol) \(contiguous) \(gap)")
-                    XCTAssertTrue(a.mask == b.mask, "\(ref) (\(sx), \(sy)) \(tol) \(contiguous) \(gap)")
+                    XCTAssertTrue(a.denseData() == b.denseData(), "\(ref) (\(sx), \(sy)) \(tol) \(contiguous) \(gap)")
                     compared += 1
                 }
             }
@@ -84,7 +84,8 @@ final class UndoMemoryTests: XCTestCase {
     func testSmallEditsKeepCount() {
         let ed = Editor(width: 512, height: 512)
         ed.addLayer(name: "線")
-        ed.maxUndoBytes = 32 << 20
+        // 選択範囲はタイルごとに持つので、小さな選択は小さい（原稿の大きさで持っていたときは 1 回 256KB）
+        ed.maxUndoBytes = 8 << 20
         fillAll(ed, SIMD3(0.3, 0.6, 0.9))
         for i in 0..<40 {
             ed.mainColor = SIMD3(1, 0, 0)
@@ -92,6 +93,23 @@ final class UndoMemoryTests: XCTestCase {
             ed.fillSelection()
         }
         XCTAssertEqual(ed.undoCount, ed.maxUndo)
+    }
+
+    /// 600dpi の原稿で選択をくり返しても、取り消しの記録は大きくならない（原稿の大きさで持っていたときは 1 回 52MB）
+    func testSelectionsAreSmallOnLargePage() {
+        let ed = Editor(width: 6071, height: 8598)
+        ed.selectAll()
+        ed.invertSelection()
+        for i in 0..<5 {
+            ed.select(path: CGPath(rect: CGRect(x: 300 + i * 50, y: 300, width: 4000, height: 6000), transform: nil), op: .replace)
+            ed.select(path: CGPath(ellipseIn: CGRect(x: 1000, y: 1000 + i * 30, width: 3000, height: 2000), transform: nil), op: .subtract)
+            ed.invertSelection()
+        }
+        // 17 回分。原稿の大きさで持っていたときは 880MB
+        XCTAssertEqual(ed.undoCount, 17)
+        XCTAssertLessThan(ed.undoMemoryBytes, 64 << 20, "\(ed.undoMemoryBytes)")
+        let all = SelectionMask.all(width: 6071, height: 8598)
+        XCTAssertLessThan(all.tiles.values.reduce(0) { $0 + $1.byteCount }, 2 << 20, "全部の選択は端のタイルだけ中身を持つ")
     }
 
     /// 最後の 1 つは、上限より大きくても残す

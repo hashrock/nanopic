@@ -570,7 +570,7 @@ public final class StrokeBuffer: @unchecked Sendable {
         }
         let ox = key.x * kTileSize, oy = key.y * kTileSize
         let k: Float = 1.0 / 255.0
-        let selW = selection?.width ?? 0
+        // selData はこのタイルの選択範囲（kTileSize 四方）。nil = 選択範囲なし、または全部選ばれている
         func run(_ selData: UnsafePointer<UInt8>?) {
         for y in 0..<kTileSize {
             let gy = oy + y
@@ -583,7 +583,7 @@ public final class StrokeBuffer: @unchecked Sendable {
                 if s.w <= 0 { continue }
                 var a = s.w
                 if let selData {
-                    a *= Float(selData[gy * selW + gx]) * k
+                    a *= Float(selData[i]) * k
                     if a <= 0 { continue }
                 }
                 let o = out + i * 4
@@ -608,11 +608,7 @@ public final class StrokeBuffer: @unchecked Sendable {
             }
         }
         }
-        if let selection {
-            selection.data.withUnsafeBufferPointer { run($0.baseAddress) }
-        } else {
-            run(nil)
-        }
+        run(selection?.tilePointer(key))
         return true
     }
 

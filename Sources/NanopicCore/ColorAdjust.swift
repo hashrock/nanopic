@@ -47,16 +47,13 @@ public struct ColorAdjustment: Equatable, Sendable {
 
     /// premultiplied RGBA8 のタイル（128×128）に補正をかけて out に書く。selection があればその分だけ混ぜる
     public func apply(tile src: UnsafePointer<UInt8>, out: UnsafeMutablePointer<UInt8>, key: TileKey, selection: SelectionMask?) {
-        let ox = key.x * kTileSize, oy = key.y * kTileSize
+        let sel = selection?.tilePointer(key)
         for y in 0..<kTileSize {
             for x in 0..<kTileSize {
                 let o = (y * kTileSize + x) * 4
                 let a = src[o + 3]
                 var m: Float = 1
-                if let selection {
-                    let gx = ox + x, gy = oy + y
-                    m = gx < selection.width && gy < selection.height ? Float(selection.value(gx, gy)) / 255 : 0
-                }
+                if let sel { m = Float(sel[y * kTileSize + x]) / 255 }
                 if a == 0 || m == 0 {
                     if src != UnsafePointer(out) { for k in 0..<4 { out[o + k] = src[o + k] } }
                     continue
@@ -156,16 +153,15 @@ public enum LumaToAlpha {
 
     /// premultiplied RGBA8 のタイル（128×128）をその場で変換する。selection があればその分だけ混ぜる
     public static func apply(tile p: UnsafeMutablePointer<UInt8>, key: TileKey, selection: SelectionMask?) {
-        let ox = key.x * kTileSize, oy = key.y * kTileSize
+        let sel = selection?.tilePointer(key)
         for y in 0..<kTileSize {
             for x in 0..<kTileSize {
                 let o = (y * kTileSize + x) * 4
                 let a = p[o + 3]
                 if a == 0 { continue }
                 var m: Float = 1
-                if let selection {
-                    let gx = ox + x, gy = oy + y
-                    m = gx < selection.width && gy < selection.height ? Float(selection.value(gx, gy)) / 255 : 0
+                if let sel {
+                    m = Float(sel[y * kTileSize + x]) / 255
                     if m == 0 { continue }
                 }
                 let af = Float(a) / 255

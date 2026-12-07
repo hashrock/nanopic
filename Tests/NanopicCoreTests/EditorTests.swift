@@ -157,15 +157,15 @@ final class EditorTests: XCTestCase {
             set(i, 20); set(i, 99); set(20, i)
             if i < 58 || i > 60 { set(99, i) }
         }
-        let (mask, _) = buf.withUnsafeBufferPointer {
-            FloodFill.mask(reference: $0.baseAddress!, width: w, height: h, seedX: 50, seedY: 50, tolerance: 0.1, gapClose: 3)
+        let mask = buf.withUnsafeBufferPointer {
+            FloodFill.region(reference: $0.baseAddress!, width: w, height: h, seedX: 50, seedY: 50, tolerance: 0.1, gapClose: 3)
         }
-        XCTAssertEqual(mask[50 * w + 50], 255)
-        XCTAssertEqual(mask[5 * w + 5], 0, "隙間から外に漏れていない")
-        let (leak, _) = buf.withUnsafeBufferPointer {
-            FloodFill.mask(reference: $0.baseAddress!, width: w, height: h, seedX: 50, seedY: 50, tolerance: 0.1, gapClose: 0)
+        XCTAssertEqual(mask.value(50, 50), 255)
+        XCTAssertEqual(mask.value(5, 5), 0, "隙間から外に漏れていない")
+        let leak = buf.withUnsafeBufferPointer {
+            FloodFill.region(reference: $0.baseAddress!, width: w, height: h, seedX: 50, seedY: 50, tolerance: 0.1, gapClose: 0)
         }
-        XCTAssertEqual(leak[5 * w + 5], 255, "隙間閉じなしでは漏れる")
+        XCTAssertEqual(leak.value(5, 5), 255, "隙間閉じなしでは漏れる")
     }
 
     func testTransformMoveAndScale() {
