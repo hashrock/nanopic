@@ -69,7 +69,8 @@ final class UndoMemoryTests: XCTestCase {
             ed.mainColor = SIMD3(Float(i) / 10, 0.5, 0.2)
             ed.select(path: CGPath(ellipseIn: CGRect(x: -10, y: -10, width: 532, height: 532), transform: nil), op: .replace)
             ed.fillSelection()
-            XCTAssertLessThanOrEqual(ed.undoMemoryBytes, 3 << 20 + (1 << 20) + 512 * 512 * 2, "上限を大きく超えない")
+            // 操作を終えたあとも上限を守る（記録を足すときだけ捨てていると、直前の操作の分だけ超えた。形式検証で見つかった）
+            XCTAssertTrue(ed.undoMemoryBytes <= ed.maxUndoBytes || ed.undoCount == 1, "\(i): \(ed.undoMemoryBytes)")
         }
         // 古いものは捨てたが、最近の操作は取り消せる
         XCTAssertLessThan(ed.undoCount, 20)

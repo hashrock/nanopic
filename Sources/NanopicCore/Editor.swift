@@ -318,7 +318,8 @@ public final class Editor {
         return undoCosts.dropLast().reduce(0, +) + Self.exclusiveBytes(top.state, besides: doc)
     }
 
-    /// 回数か大きさが上限を超えたら、古い記録から捨てる（最後の 1 つは残す）
+    /// 回数か大きさが上限を超えたら、古い記録から捨てる（最後の 1 つは残す）。記録を足すとき（操作の前）と、
+    /// 画素・選択範囲・レイヤーの構成を変えたあとに呼ぶ
     private func trimUndo() {
         if undoStack.count > maxUndo {
             let n = undoStack.count - maxUndo
@@ -426,6 +427,7 @@ public final class Editor {
 
     func structureChanged() {
         normalizeSwitches()
+        trimUndo()
         revision += 1
         markAllDirty()
     }
@@ -447,6 +449,8 @@ public final class Editor {
             let keys = rect.tileKeys
             if $0.grayscale { $0.tiles.grayscale(keys) } else { $0.tiles.compact(keys) }
         }
+        // 操作を終えると、その記録の分が今の書類と共有しなくなる。ここでも上限を守る
+        trimUndo()
         revision += 1
         markDirty(rect)
     }
@@ -812,6 +816,7 @@ public final class Editor {
     public func setSelection(_ sel: SelectionMask?, label: String) {
         checkpoint(label)
         doc.selection = sel
+        trimUndo()
         revision += 1
         onNeedsDisplay?()
     }
