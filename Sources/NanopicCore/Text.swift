@@ -161,7 +161,7 @@ public enum TextRasterizer {
     /// 縦書きのマスク。topRight は 1 列目の右上（キャンバス座標）。改行で次の列（左）に移る。
     /// 和文は立て、欧文は横に寝かせる（CoreText の縦書きの組版に任せる）
     public static func verticalMask(_ text: String, settings: TextSettings, topRight: CGPoint) -> (mask: [UInt8], bounds: IntRect) {
-        let font = settings.font
+        let font = verticalFont(settings.font)
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
         let horizontalAttrs = [kCTFontAttributeName: font, kCTKernAttributeName: settings.kern] as CFDictionary
@@ -241,6 +241,13 @@ public enum TextRasterizer {
             for x in 0..<cw { cropped[y * cw + x] = data[(y + minY) * w + x + minX] }
         }
         return (cropped, IntRect(x: originX + minX, y: originY + minY, width: cw, height: ch))
+    }
+
+    /// 縦書きに使うフォント。システムのフォント（内部の名前が `.` で始まる）には縦書きの寸法がなく、改行の文字の列が
+    /// 3.5 em ほどに広がるので、和文の代わりに使われているヒラギノ角ゴ W3 で組む（PSD に書く名前と同じ）
+    static func verticalFont(_ font: CTFont) -> CTFont {
+        guard (CTFontCopyPostScriptName(font) as String).hasPrefix(".") else { return font }
+        return CTFontCreateWithName("HiraginoSans-W3" as CFString, CTFontGetSize(font), nil)
     }
 
     /// 1 行の高さ（キャンバスの px）

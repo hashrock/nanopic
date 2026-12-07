@@ -657,8 +657,14 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     }
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        // 文字の入力欄・縦書きのパネル・バーの上のタップは、それぞれに任せる（キャンバスのタップとして確定しない）
+        if g === textTap, let e = textEntry {
+            for v in [e.field, e.dialog, e.bar] where !v.isHidden && v.superview != nil {
+                if v.bounds.contains(g.location(in: v)) { return false }
+            }
+        }
         // Apple Pencil で描いている間も指で表示は動かせる。指で描いている途中に 2 本目が来たら表示の操作に切り替える
-        true
+        return true
     }
 
     @objc private func handlePan(_ g: UIPanGestureRecognizer) {
@@ -798,6 +804,10 @@ final class PadTextEntry {
     let colorAtBegin: SIMD3<Float>
     /// 縦書きの見本（キャンバスに重ねる）
     let preview = CALayer()
+    /// 縦書きの入力パネル（入力欄はここへ移る）
+    let dialog = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+    let dialogTitle = UILabel()
+    var layingOut = false
 
     init(field: PadTextField, bar: UIView, origin: CGPoint, editingID: UUID?, original: TextContent?, colorAtBegin: SIMD3<Float>) {
         self.field = field
@@ -879,7 +889,6 @@ extension PadCanvasView: UITextViewDelegate {
         field.textContainer.lineFragmentPadding = 0
         field.textContainer.widthTracksTextView = false
         field.textContainer.heightTracksTextView = false
-        field.textContainer.size = CGSize(width: 1e6, height: 1e6)
         field.autocorrectionType = .no
         field.spellCheckingType = .no
         field.autocapitalizationType = .none
@@ -892,9 +901,16 @@ extension PadCanvasView: UITextViewDelegate {
         field.onEscape = { [weak self] in self?.finishText(commit: false) }
         field.onCommit = { [weak self] in self?.finishText(commit: true) }
         let bar = makeTextBar()
+        let entry = PadTextEntry(field: field, bar: bar, origin: origin, editingID: editingID, original: original, colorAtBegin: editor.mainColor)
+        entry.dialog.layer.cornerRadius = 14
+        entry.dialog.clipsToBounds = true
+        entry.dialog.isHidden = true
+        entry.dialogTitle.text = L("縦書き")
+        entry.dialogTitle.font = .preferredFont(forTextStyle: .headline)
+        entry.dialog.contentView.addSubview(entry.dialogTitle)
+        addSubview(entry.dialog)
         addSubview(field)
         addSubview(bar)
-        let entry = PadTextEntry(field: field, bar: bar, origin: origin, editingID: editingID, original: original, colorAtBegin: editor.mainColor)
         entry.preview.anchorPoint = .zero
         entry.preview.magnificationFilter = .nearest
         layer.addSublayer(entry.preview)
@@ -917,6 +933,7 @@ extension PadCanvasView: UITextViewDelegate {
         e.field.resignFirstResponder()
         e.field.removeFromSuperview()
         e.bar.removeFromSuperview()
+        e.dialog.removeFromSuperview()
         e.preview.removeFromSuperlayer()
         editor.hiddenTextLayerID = nil
         if commit {
@@ -937,87 +954,147 @@ extension PadCanvasView: UITextViewDelegate {
 
     /// 表示の倍率・回転・描画色・設定に合わせて、入力欄とバーを置き直す
     fileprivate func updateTextAppearance() {
-        guard let e = textEntry else { return }
+        // 入力欄を動かすと、選択が変わった知らせでまたここに来る
+        guard let e = textEntry, !e.layingOut else { return }
+        e.layingOut = true
+        defer { e.layingOut = false }
         let settings = editor.textSettings
         let content = e.content(editor)
-        let vertical = settings.vertical
-        // 縦書きは、入力欄はふつうの大きさの横書きにして、縦に組んだ見本を重ねる
-        let ct = vertical ? CTFontCreateCopyWithAttributes(settings.font, 17, nil, nil)
-            : CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
-        let font = ct as UIFont
-        let field = e.field
-        let color: UIColor
-        if vertical {
-            color = .label
-            field.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
-        } else {
-            let c = content.color
-            color = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
-            field.backgroundColor = .clear
-        }
-        // 横書きは字間・行間も描く文字と同じにする（行間は行の下に足す。詰めるときは行の高さを決める）
-        let natural = TextRasterizer.lineHeight(ct)
-        let para = NSMutableParagraphStyle()
-        if !vertical {
-            let spacing = CGFloat(min(max(settings.lineSpacing, TextSettings.lineSpacingRange.lowerBound), TextSettings.lineSpacingRange.upperBound))
-            if spacing >= 1 {
-                para.lineSpacing = natural * (spacing - 1)
-            } else {
-                para.minimumLineHeight = natural * spacing
-                para.maximumLineHeight = natural * spacing
-            }
-        }
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: para,
-                                                    .kern: vertical ? 0 : settings.kern * zoom]
-        field.typingAttributes = attrs
-        field.tintColor = vertical ? tintColor : color
-        let storage = field.textStorage
-        if storage.length > 0 {
-            // 変換中の下線などは残すよう、足すだけにする
-            storage.beginEditing()
-            storage.addAttributes(attrs, range: NSRange(location: 0, length: storage.length))
-            storage.endEditing()
-        }
-        field.layoutManager.ensureLayout(for: field.textContainer)
-        let used = field.layoutManager.usedRect(for: field.textContainer)
-        // 次の文字とカーソルが見えるよう、文字の進む向きに少し余白をとる
-        let width = ceil(used.width) + max(12, font.pointSize * 0.5)
-        let height = max(ceil(used.height), ceil(natural))
-        // 入力欄の左上を文字の左上（描く位置）に合わせ、キャンバスの回転にも合わせる（anchorPoint は左上）
-        field.transform = .identity
-        field.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let p = e.origin.applying(canvasToView)
-        if vertical {
-            // 縦書きの文字は基準点（右上）から左へ伸びるので、入力欄は基準点の右に置く（打っても位置が動かない）
-            field.center = CGPoint(x: p.x + 8, y: p.y)
-        } else {
-            field.center = p
-        }
-        field.transform = CGAffineTransform(rotationAngle: rotation)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if vertical, !field.text.isEmpty, let (img, r) = Editor.textPreviewImage(content) {
-            e.preview.contents = img
-            e.preview.isHidden = false
-            e.preview.setAffineTransform(.identity)
-            e.preview.bounds = CGRect(x: 0, y: 0, width: CGFloat(r.width) * zoom, height: CGFloat(r.height) * zoom)
-            e.preview.position = CGPoint(x: r.minX, y: r.minY).applying(canvasToView)
-            e.preview.setAffineTransform(CGAffineTransform(rotationAngle: rotation))
-        } else {
-            e.preview.isHidden = true
-        }
-        CATransaction.commit()
-        textVerticalButton?.configuration?.baseForegroundColor = vertical ? tintColor : .label
-        textVerticalButton?.isSelected = vertical
-        // バーは入力欄の上（入らなければ下）に
+        let anchor = settings.vertical ? layoutVerticalEntry(e, content) : layoutHorizontalEntry(e, content)
+        textVerticalButton?.configuration?.baseForegroundColor = settings.vertical ? tintColor : .label
+        textVerticalButton?.isSelected = settings.vertical
+        // バーは入力欄（縦書きはパネル）の上（入らなければ下）に
         let bar = e.bar
         textFontButton?.setTitle(settings.fontFamily.isEmpty ? L("システム") : settings.fontFamily, for: .normal)
         textSizeLabel?.text = String(format: "%.0f px", settings.size)
         let size = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        var y = field.frame.minY - size.height - 8
-        if y < safeAreaInsets.top + 4 { y = field.frame.maxY + 8 }
-        let x = min(max(p.x, 8), max(8, bounds.width - size.width - 8))
+        var y = anchor.minY - size.height - 8
+        if y < safeAreaInsets.top + 4 { y = anchor.maxY + 8 }
+        let x = min(max(anchor.minX, 8), max(8, bounds.width - size.width - 8))
         bar.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    /// 入力欄を container の中へ移す（移すと入力が外れるので、入力中なら戻す）
+    private func move(_ field: PadTextField, into container: UIView) {
+        guard field.superview !== container else { return }
+        let focused = field.isFirstResponder
+        field.removeFromSuperview()
+        container.addSubview(field)
+        if focused { field.becomeFirstResponder() }
+    }
+
+    /// 文字の属性を入力欄にそろえる。変換中は触らない（UIKit では変換が切れたり、変換中の文字が出なくなったりする）。
+    /// 変換中の文字は typingAttributes で入り、確定したあとの呼び出しでそろえる
+    private func applyAttributes(_ attrs: [NSAttributedString.Key: Any], to field: PadTextField) {
+        guard field.markedTextRange == nil else { return }
+        field.typingAttributes = attrs
+        let storage = field.textStorage
+        if storage.length > 0 {
+            storage.beginEditing()
+            storage.addAttributes(attrs, range: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+        }
+    }
+
+    /// 横書き: キャンバスの上に、描く文字と同じ大きさ・色・字間・行間の入力欄を直に置く。入力欄の枠を返す
+    private func layoutHorizontalEntry(_ e: PadTextEntry, _ content: TextContent) -> CGRect {
+        let settings = editor.textSettings
+        let field = e.field
+        e.dialog.isHidden = true
+        e.preview.isHidden = true
+        move(field, into: self)
+        field.isScrollEnabled = false
+        field.textContainerInset = .zero
+        field.textContainer.widthTracksTextView = false
+        field.backgroundColor = .clear
+        field.layer.borderWidth = 1
+        field.layer.cornerRadius = 0
+        let ct = CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
+        let font = ct as UIFont
+        let c = content.color
+        let color = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+        // 行間は行の下に足す。詰めるときは行の高さを決める
+        let natural = TextRasterizer.lineHeight(ct)
+        let para = NSMutableParagraphStyle()
+        let spacing = CGFloat(min(max(settings.lineSpacing, TextSettings.lineSpacingRange.lowerBound), TextSettings.lineSpacingRange.upperBound))
+        if spacing >= 1 {
+            para.lineSpacing = natural * (spacing - 1)
+        } else {
+            para.minimumLineHeight = natural * spacing
+            para.maximumLineHeight = natural * spacing
+        }
+        applyAttributes([.font: font, .foregroundColor: color, .paragraphStyle: para, .kern: settings.kern * zoom], to: field)
+        field.tintColor = color
+        // 折り返さない大きさを測る。枠を大きくするのは測る間だけ（UITextView は枠の大きさの面に描くので、
+        // 大きいままだと描けず、入力欄を離れるまで文字が出ない）
+        let container = field.textContainer
+        container.size = CGSize(width: 1e6, height: 1e6)
+        field.layoutManager.ensureLayout(for: container)
+        let used = field.layoutManager.usedRect(for: container)
+        // 次の文字とカーソルが見えるよう、文字の進む向きに少し余白をとる
+        let width = ceil(used.width) + max(12, font.pointSize * 0.5)
+        let height = max(ceil(used.height), ceil(natural))
+        container.size = CGSize(width: width, height: height)
+        // 入力欄の左上を文字の左上（描く位置）に合わせ、キャンバスの回転にも合わせる（anchorPoint は左上）
+        field.transform = .identity
+        field.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        field.center = e.origin.applying(canvasToView)
+        field.transform = CGAffineTransform(rotationAngle: rotation)
+        return field.frame
+    }
+
+    /// 縦書き: UITextView は縦に組めないので、入力はふつうの横書きの小さなパネルでし、
+    /// キャンバスには縦に組んだ見本を重ねる。パネルの枠を返す
+    private func layoutVerticalEntry(_ e: PadTextEntry, _ content: TextContent) -> CGRect {
+        let settings = editor.textSettings
+        let field = e.field
+        let dialog = e.dialog
+        dialog.isHidden = false
+        move(field, into: dialog.contentView)
+        field.transform = .identity
+        field.isScrollEnabled = true
+        field.textContainerInset = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        field.textContainer.widthTracksTextView = true
+        field.backgroundColor = .secondarySystemBackground
+        field.layer.borderWidth = 0
+        field.layer.cornerRadius = 8
+        field.tintColor = tintColor
+        let font = CTFontCreateCopyWithAttributes(settings.font, 17, nil, nil) as UIFont
+        applyAttributes([.font: font, .foregroundColor: UIColor.label, .paragraphStyle: NSParagraphStyle.default], to: field)
+
+        // 見本（変換中の文字も入る）。入力中と分かるよう枠を付ける。まだ空なら 1 文字分の枠だけ
+        let zoom = max(self.zoom, 0.01)
+        let em = CGFloat(settings.size)
+        var r = CGRect(x: e.origin.x - em, y: e.origin.y, width: em, height: em)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        e.preview.contents = nil
+        if !field.text.isEmpty, let (img, b) = Editor.textPreviewImage(content) {
+            e.preview.contents = img
+            r = CGRect(x: b.minX, y: b.minY, width: b.width, height: b.height)
+        }
+        e.preview.isHidden = false
+        e.preview.borderWidth = 1
+        e.preview.borderColor = tintColor.withAlphaComponent(0.7).cgColor
+        e.preview.setAffineTransform(.identity)
+        e.preview.bounds = CGRect(x: 0, y: 0, width: r.width * zoom, height: r.height * zoom)
+        e.preview.position = r.origin.applying(canvasToView)
+        e.preview.setAffineTransform(CGAffineTransform(rotationAngle: rotation))
+        CATransaction.commit()
+
+        // パネルは見本の右に置く。入らなければ左、それも入らなければ端に寄せる。キーボードに隠れないよう上半分に
+        let w: CGFloat = 320, fieldH: CGFloat = 110, titleH: CGFloat = 30
+        let h = titleH + fieldH + 10
+        e.dialogTitle.frame = CGRect(x: 14, y: 4, width: w - 28, height: titleH - 4)
+        field.frame = CGRect(x: 10, y: titleH, width: w - 20, height: fieldH)
+        let shown = e.preview.frame
+        var x = shown.maxX + 16
+        if x + w > bounds.width - 8 { x = shown.minX - 16 - w }
+        x = min(max(x, 8), max(8, bounds.width - w - 8))
+        let top = safeAreaInsets.top + 70
+        let y = min(max(shown.minY, top), max(top, bounds.height * 0.5 - h))
+        dialog.frame = CGRect(x: x, y: y, width: w, height: h)
+        return dialog.frame
     }
 
     private func makeTextBar() -> UIView {
