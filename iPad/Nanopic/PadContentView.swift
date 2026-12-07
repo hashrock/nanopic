@@ -177,7 +177,7 @@ struct PadContentView: View {
 
     /// タブを閉じる。保存していない変更があれば、そのタブに切り替えてから聞く
     private func closeTab(_ doc: PadDocument) {
-        if doc.editor.isDirty {
+        if doc.isDirty {
             state.activate(doc)
             confirmClose = doc
         } else {
@@ -252,8 +252,17 @@ struct PadContentView: View {
                 Divider()
                 Button { state.save() } label: { Label("保存", systemImage: "square.and.arrow.down") }
                     .keyboardShortcut("s")
+                // 作品（パッケージ）は名前を付けて保存しない（書き出しは今のページの PSD）
                 Button { export(.psd, saveAs: true) } label: { Label("名前を付けて保存…", systemImage: "square.and.arrow.down.on.square") }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .disabled(state.activeDocument.book != nil)
+                if state.pageIDs.count > 1 {
+                    Divider()
+                    Button { state.showAdjacentPage(forward: false) } label: { Label("前のページ", systemImage: "chevron.up") }
+                        .disabled(state.currentPageIndex == 0)
+                    Button { state.showAdjacentPage(forward: true) } label: { Label("次のページ", systemImage: "chevron.down") }
+                        .disabled(state.currentPageIndex >= state.pageIDs.count - 1)
+                }
                 Button { export(.psd) } label: { Label("PSD を書き出し…", systemImage: "square.and.arrow.up") }
                 Button { export(.png) } label: { Label("PNG を書き出し…", systemImage: "photo") }
                 Divider()
@@ -295,7 +304,7 @@ struct PadContentView: View {
                 state.canvas?.fitToView()
             } label: {
                 VStack(spacing: 0) {
-                    Text(state.documentName + (editor.isDirty ? " •" : ""))
+                    Text(state.documentName + (state.activeDocument.isDirty ? " •" : ""))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Text(String(format: "%.0f%%", state.zoom * 100) + (abs(state.rotationDegrees) > 0.5 ? String(format: "  %.0f°", state.rotationDegrees) : ""))
@@ -778,7 +787,7 @@ struct PadDocumentTabBar: View {
             Text(doc.name)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if doc.editor.isDirty {
+            if doc.isDirty {
                 Circle().frame(width: 7, height: 7).foregroundStyle(.secondary)
                     .accessibilityLabel("保存していない変更があります")
             }

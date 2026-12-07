@@ -5416,6 +5416,16 @@
           }
         }
       }
+    },
+    "ページを開けませんでした" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open the page"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

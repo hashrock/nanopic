@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 extension UTType {
     static let psd = UTType("com.adobe.photoshop-image") ?? UTType(filenameExtension: "psd")!
+    /// 作品（.npic）。Info.plist で宣言している
+    static let nanopicWork = UTType(Work.typeIdentifier) ?? UTType(filenameExtension: Work.pathExtension, conformingTo: .package)!
 }
 
 /// 開いている書類 1 つ（タブ 1 つ）。
@@ -16,7 +18,10 @@ extension UTType {
 @Observable
 final class PadDocument: Identifiable {
     let id = UUID()
-    let editor: Editor
+    /// 今のページ（作品でなければ書類そのもの）の Editor
+    var editor: Editor
+    /// 作品（.npic）。iPad では作品を作らず、Mac で作った作品を開いて描き足す（docs/npic.md）
+    var book: WorkBook?
     /// 開いているファイル名（タイトル表示用）
     var name: String
     /// アプリのフォルダー（書類フォルダー・iCloud container）の外にある書類を開いている。
@@ -36,9 +41,15 @@ final class PadDocument: Identifiable {
         self.name = name
     }
 
+    /// 保存していない変更がある（作品ならどれかのページ）
+    var isDirty: Bool { book?.isDirty ?? editor.isDirty }
+
+    /// 保存先（作品ならパッケージ）
+    var fileURL: URL? { book?.url ?? editor.fileURL }
+
     /// 起動したときの白紙のまま（何も描いていない）
     var isPristinePlaceholder: Bool {
-        isLaunchPlaceholder && !editor.isDirty && !editor.canUndo && !editor.canRedo && editor.fileURL == nil
+        isLaunchPlaceholder && book == nil && !editor.isDirty && !editor.canUndo && !editor.canRedo && editor.fileURL == nil
     }
 
     fileprivate func releaseAccess() {
@@ -230,7 +241,7 @@ final class PadState {
                 guard let self else { return }
                 self.iCloudDocuments = docs
                 // 探している間に開いた書類が iCloud container の中だったら、扱いを直す（開き直してサイドカーを読む）
-                for d in self.documents where d.isOutsideDocument && !d.editor.isDirty {
+                for d in self.documents where d.isOutsideDocument && !d.isDirty && d.book == nil {
                     guard let u = d.editor.fileURL, self.appFolders.contains(u) else { continue }
                     try? self.load(u, into: d)
                 }
@@ -243,7 +254,7 @@ final class PadState {
         AppFolders(roots: [Self.documentsDirectory] + (iCloudDocuments.map { [$0] } ?? []))
     }
 
-    static let openableTypes: [UTType] = [.psd, .png, .jpeg, .heic, .tiff, .bmp, .gif, .webP]
+    static let openableTypes: [UTType] = [.nanopicWork, .psd, .png, .jpeg, .heic, .tiff, .bmp, .gif, .webP]
 
     // MARK: - 書類（タブ）
 
@@ -331,7 +342,7 @@ final class PadState {
     private func document(openedFrom url: URL) -> PadDocument? {
         let path = url.standardizedFileURL.resolvingSymlinksInPath().path
         return documents.first { d in
-            [d.editor.fileURL, d.openedFrom].contains { $0?.standardizedFileURL.resolvingSymlinksInPath().path == path }
+            [d.fileURL, d.openedFrom].contains { $0?.standardizedFileURL.resolvingSymlinksInPath().path == path }
         }
     }
 
@@ -357,7 +368,15 @@ final class PadState {
         let scoped = url.startAccessingSecurityScopedResource()
         do {
             let ext = url.pathExtension.lowercased()
-            if ext == "psd" || ext == "psb" {
+            if ext == Work.pathExtension {
+                // 作品はパッケージそのものを選んでいるので、中身は場所を問わず読み書きできる（サイドカーのような制約はない）
+                let book = try CoordinatedFile.coordinate(url, write: nil) { try WorkBook(contentsOf: $0) }
+                doc.book = book
+                doc.editor = try book.editor(book.pageIDs[0])
+                doc.isOutsideDocument = false
+                noteRecentFile(url)
+                if scoped { doc.accessedURL = url }
+            } else if ext == "psd" || ext == "psb" {
                 // iCloud Drive やほかのアプリのフォルダーの書類もあるので、調停（NSFileCoordinator）を通して読む
                 let psd = try PSD.read(try CoordinatedFile.read(url))
                 // サイドカー（作品.nanopic）はアプリのフォルダーの中でだけ読む。外の書類は素の PSD として開く
@@ -479,7 +498,7 @@ final class PadState {
     }
 
     var hasFile: Bool {
-        editor.fileURL.map { $0.pathExtension.lowercased() == "psd" } ?? false
+        activeDocument.fileURL.map { ["psd", Work.pathExtension].contains($0.pathExtension.lowercased()) } ?? false
     }
 
     /// 上書き保存。まだファイルがなければアプリの書類フォルダーに新しく作る
@@ -490,12 +509,17 @@ final class PadState {
     func save(_ doc: PadDocument, quiet: Bool = false) -> Bool {
         do {
             let url: URL
-            if let u = doc.editor.fileURL, u.pathExtension.lowercased() == "psd" {
-                url = u
+            if let book = doc.book {
+                url = book.url ?? uniqueURL(name: doc.name, ext: Work.pathExtension)
+                try writeWork(book, to: url)
             } else {
-                url = uniqueURL(name: doc.name)
+                if let u = doc.editor.fileURL, u.pathExtension.lowercased() == "psd" {
+                    url = u
+                } else {
+                    url = uniqueURL(name: doc.name)
+                }
+                try writePSD(doc, to: url)
             }
-            try writePSD(doc, to: url)
             doc.name = url.deletingPathExtension().lastPathComponent
             noteRecentFile(url)
             if !quiet { show(L("「\(url.lastPathComponent)」に保存しました")) }
@@ -537,7 +561,7 @@ final class PadState {
     /// アプリを離れるとき、開いているどの書類も自動で保存する（ファイル App で選んだ外の場所の書類も、その場で上書きする）
     func autosave() {
         guard autosaveEnabled else { return }
-        for doc in documents where doc.editor.isDirty && !doc.editor.isStroking {
+        for doc in documents where doc.isDirty && !doc.editor.isStroking {
             save(doc, quiet: true)
         }
     }
@@ -549,7 +573,7 @@ final class PadState {
         Task { [weak self] in
             for _ in 0..<10 {
                 try? await Task.sleep(for: .seconds(1.5))
-                guard let self, doc.editor.fileURL == url else { return }
+                guard let self, doc.fileURL == url else { return }
                 var u = url
                 u.removeAllCachedResourceValues()
                 guard let v = try? u.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey, .ubiquitousItemIsUploadedKey]) else { return }
@@ -563,12 +587,12 @@ final class PadState {
         }
     }
 
-    private func uniqueURL(name: String) -> URL {
+    private func uniqueURL(name: String, ext: String = "psd") -> URL {
         let dir = Self.documentsDirectory
-        var url = dir.appendingPathComponent(name + ".psd")
+        var url = dir.appendingPathComponent(name + "." + ext)
         var i = 2
         while FileManager.default.fileExists(atPath: url.path) {
-            url = dir.appendingPathComponent("\(name) \(i).psd")
+            url = dir.appendingPathComponent("\(name) \(i).\(ext)")
             i += 1
         }
         return url
@@ -582,6 +606,42 @@ final class PadState {
         if appFolders.contains(url) { try doc.editor.sidecar.writeIfPresent(for: url) }
         PublishStore().set(doc.editor.doc.publish, for: url)
         doc.editor.markSaved(url: url)
+    }
+
+    /// 作品を保存する。iCloud の同期とぶつからないよう、パッケージ全体を調停して置き換える
+    private func writeWork(_ book: WorkBook, to url: URL) throws {
+        try CoordinatedFile.coordinate(url, write: .forReplacing) { try book.write(to: $0) }
+    }
+
+    /// 作品のページの列（作品でなければ空）
+    var pageIDs: [UUID] { activeDocument.book?.pageIDs ?? [] }
+
+    /// 今のページの位置（0 から）
+    var currentPageIndex: Int {
+        guard let id = editor.workPageID else { return 0 }
+        return pageIDs.firstIndex(of: id) ?? 0
+    }
+
+    /// 前後のページへ（作品のとき）。表示の位置はそのまま
+    func showAdjacentPage(forward: Bool) {
+        let doc = activeDocument
+        guard let book = doc.book else { return }
+        let i = currentPageIndex + (forward ? 1 : -1)
+        guard book.pageIDs.indices.contains(i) else { return }
+        do {
+            let next = try book.editor(book.pageIDs[i])
+            let old = doc.editor
+            canvas?.cancelInteraction()
+            old.commitTransform()
+            old.onNeedsDisplay = nil
+            next.adoptToolState(from: old)
+            doc.editor = next
+            thumbCache.removeAll()
+            if let canvas { next.onNeedsDisplay = { [weak canvas] in canvas?.requestDisplay() } }
+            next.markAllDirty()
+        } catch {
+            showFailure(L("ページを開けませんでした"), error)
+        }
     }
 
     func psdData() throws -> Data { try psdData(editor) }

@@ -88,8 +88,8 @@ public enum CoordinatedFile {
         return parts.joined(separator: " ")
     }
 
-    /// write が nil なら読み込み
-    static func coordinate<T>(_ url: URL, write: NSFileCoordinator.WritingOptions?, presenter: NSFilePresenter? = nil,
+    /// write が nil なら読み込み。作品（.npic）のようなパッケージを丸ごと読み書きするときにも使う
+    public static func coordinate<T>(_ url: URL, write: NSFileCoordinator.WritingOptions?, presenter: NSFilePresenter? = nil,
                               _ body: (URL) throws -> T) throws -> T {
         let coordinator = NSFileCoordinator(filePresenter: presenter)
         var coordinationError: NSError?

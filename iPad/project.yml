@@ -90,7 +90,18 @@ targets:
             NSUbiquitousContainerIsDocumentScopePublic: true
             NSUbiquitousContainerName: Nanopic
             NSUbiquitousContainerSupportedFolderLevels: Any
+        # 作品（作品.npic）。アニメ・リグ・複数ページを持つパッケージ（docs/npic.md）。Mac 版と同じ型
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.hashrock.nanopic.work
+            UTTypeDescription: Nanopic Work
+            UTTypeConformsTo: [com.apple.package, public.composite-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [npic]
         CFBundleDocumentTypes:
+          - CFBundleTypeName: Nanopic Work
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [com.hashrock.nanopic.work]
           - CFBundleTypeName: Photoshop Document
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.photoshop-image]
