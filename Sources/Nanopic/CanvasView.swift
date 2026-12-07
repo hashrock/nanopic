@@ -750,6 +750,17 @@ final class OverlayView: NSView {
             drawGrid(ctx, t: t, canvasRect: canvasRect, grid: editor.grid, zoom: canvas.zoom)
         }
 
+        // 縦書きの入力中の見本
+        if let (img, r) = canvas.textEntry.previewImage {
+            ctx.saveGState()
+            ctx.concatenate(t)
+            ctx.translateBy(x: CGFloat(r.minX), y: CGFloat(r.maxY))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.interpolationQuality = canvas.zoom < 1 ? .medium : .none
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: r.width, height: r.height))
+            ctx.restoreGState()
+        }
+
         // 選択範囲
         if let f = editor.floating {
             if let sel = f.originalSelection {

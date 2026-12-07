@@ -226,6 +226,12 @@ public final class AgentToolbox {
             tool("draw_text") { [unowned self] a in
                 try drawText(a)
             },
+            tool("add_text") { [unowned self] a in
+                try addText(a)
+            },
+            tool("edit_text") { [unowned self] a in
+                try editText(a)
+            },
             tool("stroke") { [unowned self] a in
                 try stroke(a)
             },
@@ -314,6 +320,7 @@ public final class AgentToolbox {
                 o["children"] = n.children.reversed().map(node)
             } else {
                 o["content_bounds"] = n.tiles.contentBounds().map(Self.rectJSON) as Any? ?? NSNull()
+                if let t = n.text { o["text"] = Self.textJSON(t) }
             }
             return o
         }
@@ -679,6 +686,64 @@ public final class AgentToolbox {
         if !s.fontFamily.isEmpty, !TextSettings.availableFamilies().contains(s.fontFamily) {
             out["warning"] = "フォント \(s.fontFamily) が見つからないので、システムのフォントで描きました"
         }
+        return [.text(json(out))]
+    }
+
+    static func textJSON(_ t: TextContent) -> [String: Any] {
+        ["text": t.string, "font": t.fontFamily, "size": t.size, "color": hex(t.color), "x": t.x, "y": t.y,
+         "vertical": t.vertical, "antialias": t.antialias]
+    }
+
+    /// 文字ツールの設定に、引数の font・size・antialias・vertical を重ねる
+    private func textSettings(_ a: AgentArgs, base: TextSettings) throws -> TextSettings {
+        var s = base
+        if let f = try a.string("font") { s.fontFamily = f }
+        if let v = try a.double("size") {
+            guard TextSettings.sizeRange.contains(v) else { throw AgentError("size は \(Int(TextSettings.sizeRange.lowerBound))〜\(Int(TextSettings.sizeRange.upperBound))") }
+            s.size = v
+        }
+        if let v = try a.bool("antialias") { s.antialias = v }
+        if let v = try a.bool("vertical") { s.vertical = v }
+        return s
+    }
+
+    private func fontWarning(_ s: TextSettings, into out: inout [String: Any]) {
+        if !s.fontFamily.isEmpty, !TextSettings.availableFamilies().contains(s.fontFamily) {
+            out["warning"] = "フォント \(s.fontFamily) が見つからないので、システムのフォントで描きました"
+        }
+    }
+
+    /// 文字レイヤーを足す（あとから edit_text で直せる。PSD にも文字の情報が残る）
+    private func addText(_ a: AgentArgs) throws -> [AgentContent] {
+        if a.has("layer_id") { editor.setActiveLayer(try layer(a, "layer_id")) }
+        let text = try a.requireString("text")
+        let s = try textSettings(a, base: editor.textSettings)
+        guard let x = try a.double("x"), let y = try a.double("y") else { throw AgentError("x と y を指定してください") }
+        let content = TextContent(string: text, settings: s, color: try a.color("color") ?? editor.mainColor, origin: CGPoint(x: x, y: y))
+        guard let id = editor.addTextLayer(content) else { return [.text("空の文字列なので足しませんでした")] }
+        var out: [String: Any] = ["layer_id": id.uuidString,
+                                  "bounds": editor.doc.node(id)?.tiles.contentBounds().map(Self.rectJSON) as Any? ?? NSNull()]
+        fontWarning(s, into: &out)
+        return [.text(json(out))]
+    }
+
+    /// 文字レイヤーの中身を直す（指定した項目だけ変える）
+    private func editText(_ a: AgentArgs) throws -> [AgentContent] {
+        let id = try layer(a, "layer_id")
+        guard var t = editor.doc.node(id)?.text else { throw AgentError("文字レイヤーではありません（ラスタライズ済みか、画素のレイヤーです）") }
+        if try a.bool("rasterize") == true {
+            editor.rasterizeText(id)
+            return [.text("ラスタライズしました")]
+        }
+        if let s = try a.string("text") { t.string = s }
+        t.settings = try textSettings(a, base: t.settings)
+        if let c = try a.color("color") { t.color = c }
+        if let x = try a.double("x") { t.x = x }
+        if let y = try a.double("y") { t.y = y }
+        editor.setText(t, layerID: id)
+        var out: [String: Any] = ["layer_id": id.uuidString, "text": Self.textJSON(t),
+                                  "bounds": editor.doc.node(id)?.tiles.contentBounds().map(Self.rectJSON) as Any? ?? NSNull()]
+        fontWarning(t.settings, into: &out)
         return [.text(json(out))]
     }
 

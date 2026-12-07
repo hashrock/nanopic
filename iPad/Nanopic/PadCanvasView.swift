@@ -74,9 +74,10 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     private let textTap = UITapGestureRecognizer()
 
     /// 文字の入力欄と、その上に出す設定・確定のバー
-    private var textEntry: (field: PadTextField, bar: UIView, origin: CGPoint)?
+    private var textEntry: PadTextEntry?
     private var textFontButton: UIButton?
     private var textSizeLabel: UILabel?
+    private var textVerticalButton: UIButton?
 
     init(state: PadState) {
         self.state = state
@@ -766,6 +767,34 @@ struct CanvasRepresentable: UIViewRepresentable {
 
 // MARK: - 文字ツール
 
+/// 入力中の文字（Mac の TextEntryController と同じ考え方）。直している文字レイヤーがあれば editingID
+final class PadTextEntry {
+    let field: PadTextField
+    let bar: UIView
+    /// 基準点（キャンバス座標）。横書きは 1 行目の左上、縦書きは 1 列目の右上
+    let origin: CGPoint
+    let editingID: UUID?
+    let original: TextContent?
+    let colorAtBegin: SIMD3<Float>
+    /// 縦書きの見本（キャンバスに重ねる）
+    let preview = CALayer()
+
+    init(field: PadTextField, bar: UIView, origin: CGPoint, editingID: UUID?, original: TextContent?, colorAtBegin: SIMD3<Float>) {
+        self.field = field
+        self.bar = bar
+        self.origin = origin
+        self.editingID = editingID
+        self.original = original
+        self.colorAtBegin = colorAtBegin
+    }
+
+    func content(_ editor: Editor) -> TextContent {
+        var color = editor.mainColor
+        if let o = original, editor.mainColor == colorAtBegin { color = o.color }
+        return TextContent(string: field.text ?? "", settings: editor.textSettings, color: color, origin: origin)
+    }
+}
+
 /// 文字の入力欄。Esc（ハードウェアキーボード）で取り消す
 final class PadTextField: UITextField {
     var onEscape: (() -> Void)?
@@ -805,11 +834,20 @@ extension PadCanvasView: UITextFieldDelegate {
             finishText(commit: true)
             return
         }
-        guard editor.canPaintOnActiveLayer else {
-            refuse(lockedMessage)
-            return
+        var origin = cp
+        var editingID: UUID?
+        var original: TextContent?
+        // 文字レイヤーを押したら、その中身を直す
+        if let id = editor.textLayer(at: cp), let content = editor.doc.node(id)?.text {
+            editingID = id
+            original = content
+            origin = content.origin
+            editor.textSettings = content.settings
+            editor.setActiveLayer(id)
+            editor.hiddenTextLayerID = id
         }
         let field = PadTextField()
+        field.text = original?.string
         field.borderStyle = .none
         field.backgroundColor = .clear
         field.autocorrectionType = .no
@@ -825,7 +863,11 @@ extension PadCanvasView: UITextFieldDelegate {
         let bar = makeTextBar()
         addSubview(field)
         addSubview(bar)
-        textEntry = (field, bar, cp)
+        let entry = PadTextEntry(field: field, bar: bar, origin: origin, editingID: editingID, original: original, colorAtBegin: editor.mainColor)
+        entry.preview.anchorPoint = .zero
+        entry.preview.magnificationFilter = .nearest
+        layer.addSublayer(entry.preview)
+        textEntry = entry
         updateTextAppearance()
         field.becomeFirstResponder()
     }
@@ -836,12 +878,22 @@ extension PadCanvasView: UITextFieldDelegate {
         textEntry = nil
         textFontButton = nil
         textSizeLabel = nil
-        let text = e.field.text ?? ""
+        textVerticalButton = nil
+        let content = e.content(editor)
         e.field.delegate = nil
         e.field.resignFirstResponder()
         e.field.removeFromSuperview()
         e.bar.removeFromSuperview()
-        if commit { editor.drawText(text, at: e.origin) }
+        e.preview.removeFromSuperlayer()
+        editor.hiddenTextLayerID = nil
+        if commit {
+            let empty = content.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if let id = e.editingID {
+                if empty { editor.deleteTextLayer(id) } else { editor.setText(content, layerID: id) }
+            } else if !empty {
+                editor.addTextLayer(content)
+            }
+        }
         state.savePreferences()
     }
 
@@ -851,20 +903,51 @@ extension PadCanvasView: UITextFieldDelegate {
     fileprivate func updateTextAppearance() {
         guard let e = textEntry else { return }
         let settings = editor.textSettings
-        let ct = CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
+        let content = e.content(editor)
+        let vertical = settings.vertical
+        // 縦書きは、入力欄はふつうの大きさの横書きにして、縦に組んだ見本を重ねる
+        let ct = vertical ? CTFontCreateCopyWithAttributes(settings.font, 17, nil, nil)
+            : CTFontCreateCopyWithAttributes(settings.font, CTFontGetSize(settings.font) * max(zoom, 0.01), nil, nil)
         let font = ct as UIFont
         let field = e.field
         field.font = font
-        let c = editor.mainColor
-        field.textColor = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+        if vertical {
+            field.textColor = .label
+            field.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
+        } else {
+            let c = content.color
+            field.textColor = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+            field.backgroundColor = .clear
+        }
         let text = (field.text?.isEmpty ?? true) ? " " : (field.text ?? " ")
         let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + max(12, font.pointSize * 0.5)
         // 入力欄の左上を文字の左上（描く位置）に合わせ、キャンバスの回転にも合わせる（anchorPoint は左上）
         field.transform = .identity
         field.bounds = CGRect(x: 0, y: 0, width: width, height: ceil(TextRasterizer.lineHeight(ct)))
         let p = e.origin.applying(canvasToView)
-        field.center = p
+        if vertical {
+            // 基準点（右上）の左に、1 列目と重ならないよう離して置く
+            let gap = CGFloat(settings.size) * zoom + 8
+            field.center = CGPoint(x: p.x - gap - width, y: p.y)
+        } else {
+            field.center = p
+        }
         field.transform = CGAffineTransform(rotationAngle: rotation)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if vertical, !(field.text ?? "").isEmpty, let (img, r) = Editor.textPreviewImage(content) {
+            e.preview.contents = img
+            e.preview.isHidden = false
+            e.preview.setAffineTransform(.identity)
+            e.preview.bounds = CGRect(x: 0, y: 0, width: CGFloat(r.width) * zoom, height: CGFloat(r.height) * zoom)
+            e.preview.position = CGPoint(x: r.minX, y: r.minY).applying(canvasToView)
+            e.preview.setAffineTransform(CGAffineTransform(rotationAngle: rotation))
+        } else {
+            e.preview.isHidden = true
+        }
+        CATransaction.commit()
+        textVerticalButton?.configuration?.baseForegroundColor = vertical ? tintColor : .label
+        textVerticalButton?.isSelected = vertical
         // バーは入力欄の上（入らなければ下）に
         let bar = e.bar
         textFontButton?.setTitle(settings.fontFamily.isEmpty ? L("システム") : settings.fontFamily, for: .normal)
@@ -904,10 +987,19 @@ extension PadCanvasView: UITextFieldDelegate {
         }
         let smaller = button("minus", L("文字を小さく")) { [weak self] in self?.stepTextSize(1 / 1.25) }
         let larger = button("plus", L("文字を大きく")) { [weak self] in self?.stepTextSize(1.25) }
+        var vconfig = UIButton.Configuration.plain()
+        vconfig.title = L("縦書き")
+        let vertical = UIButton(configuration: vconfig, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            editor.textSettings.vertical.toggle()
+            updateTextAppearance()
+        })
+        vertical.accessibilityLabel = L("縦書き")
+        textVerticalButton = vertical
         let cancel = button("xmark", L("キャンセル")) { [weak self] in self?.finishText(commit: false) }
         let done = button("checkmark", L("確定"), prominent: true) { [weak self] in self?.finishText(commit: true) }
 
-        let stack = UIStackView(arrangedSubviews: [font, smaller, sizeLabel, larger, cancel, done])
+        let stack = UIStackView(arrangedSubviews: [font, smaller, sizeLabel, larger, vertical, cancel, done])
         stack.axis = .horizontal
         stack.alignment = .center
         stack.spacing = 4

@@ -119,6 +119,52 @@ let coreToolSchemas = ##"""
       "type": "object"
     }
   },
+  "add_text": {
+    "description": "文字レイヤーを足す（編集レイヤーの上。取り消しは 1 回分）。あとから edit_text で直せ、PSD にも文字の情報が残る（横書きは Photoshop の文字としても書く）。x, y は横書きなら 1 行目の左上、縦書きなら 1 列目の右上。改行（\\n）で次の行・列。get_document のレイヤーの text に中身が出る。",
+    "inputSchema": {
+      "properties": {
+        "antialias": {
+          "description": "既定は文字ツールの設定",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "\"#RRGGBB\"。省略すると現在の描画色",
+          "type": "string"
+        },
+        "font": {
+          "description": "フォントのファミリー名（例: \"Hiragino Mincho ProN\"）。省略すると文字ツールの設定、空文字ならシステムのフォント",
+          "type": "string"
+        },
+        "layer_id": {
+          "description": "このレイヤーの上に足す。省略すると編集中のレイヤーの上",
+          "type": "string"
+        },
+        "size": {
+          "description": "文字の大きさ（px）。省略すると文字ツールの設定",
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "vertical": {
+          "description": "縦書き（列は右から左）。省略すると文字ツールの設定",
+          "type": "boolean"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "x",
+        "y"
+      ],
+      "type": "object"
+    }
+  },
   "add_turn": {
     "description": "立体的に振り向くリグを付ける。平らな絵を楕円体の表面に貼ったものとみなし、左右・上下の向きのパラメータ（-1〜1、+1 で右・上）で回す。真ん中ほど大きく動き、輪郭はほとんど動かない。フォルダーなら中のレイヤーの重なり順を奥行きとみなし、いちばん下（後ろ髪など）は逆に動き、上のレイヤー（目・鼻など）ほど少し手前に出る。見回すループのタイムラインも作る。向きは rig の values で変えられる。",
     "inputSchema": {
@@ -293,7 +339,7 @@ let coreToolSchemas = ##"""
     }
   },
   "draw_text": {
-    "description": "文字を描く（ラスターにして編集レイヤーに塗る。取り消しは 1 回分）。x, y は 1 行目の左上。改行（\\n）で複数行。選択範囲があればその中だけ。",
+    "description": "文字を描く（ラスターにして編集レイヤーに塗る。取り消しは 1 回分）。あとから直したい文字は add_text で文字レイヤーにする。x, y は 1 行目の左上。改行（\\n）で複数行。選択範囲があればその中だけ。",
     "inputSchema": {
       "properties": {
         "antialias": {
@@ -330,6 +376,49 @@ let coreToolSchemas = ##"""
         "text",
         "x",
         "y"
+      ],
+      "type": "object"
+    }
+  },
+  "edit_text": {
+    "description": "文字レイヤーの中身を直す（指定した項目だけ変える。取り消しは 1 回分）。rasterize: true でただの画素のレイヤーにする。ブラシなどで画素に手を入れても、文字レイヤーはラスタライズされる。",
+    "inputSchema": {
+      "properties": {
+        "antialias": {
+          "type": "boolean"
+        },
+        "color": {
+          "description": "\"#RRGGBB\"",
+          "type": "string"
+        },
+        "font": {
+          "type": "string"
+        },
+        "layer_id": {
+          "type": "string"
+        },
+        "rasterize": {
+          "description": "true ならラスタライズする（ほかの項目は使わない）",
+          "type": "boolean"
+        },
+        "size": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "vertical": {
+          "type": "boolean"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "layer_id"
       ],
       "type": "object"
     }

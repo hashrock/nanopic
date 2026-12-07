@@ -21,7 +21,7 @@ public enum AgentSkill {
         ("書類とファイル（アプリ側）", ["list_documents", "new_document", "open_file", "switch_document", "close_document",
                               "save_psd", "export_psd", "export_png", "export_movie", "export_mp4", "import_image", "make_work", "pages", "set_view"]),
         ("見る", ["get_document", "get_image", "pick_color", "list_brushes"]),
-        ("描く・塗る", ["stroke", "fill", "lasso_fill", "fill_selection", "draw_text", "clear", "select",
+        ("描く・塗る", ["stroke", "fill", "lasso_fill", "fill_selection", "draw_text", "add_text", "edit_text", "clear", "select",
                     "set_color", "edit_palette", "select_brush", "update_brush", "create_brush"]),
         ("下塗り", ["find_regions", "fill_regions", "find_gaps", "close_gaps", "fill_leftovers"]),
         ("レイヤー", ["add_layer", "update_layer", "set_active_layer", "move_layer", "duplicate_layer", "merge_down",

@@ -191,6 +191,8 @@ struct LayerRowModel: Equatable {
     let name: String
     let isFolder: Bool
     let isSwitch: Bool
+    /// 文字レイヤー
+    let isText: Bool
     /// 親がスイッチフォルダー（目のアイコンをラジオボタン風にする）
     let inSwitch: Bool
     /// タイムラインを出している（「タイムラインに足す」を出す）
@@ -219,6 +221,7 @@ struct LayerRowModel: Equatable {
         name = node.name
         isFolder = node.isFolder
         isSwitch = node.isFolder && node.isSwitch
+        isText = node.isText
         self.inSwitch = inSwitch
         self.timelineOpen = timelineOpen
         self.hasTrack = hasTrack
@@ -240,7 +243,7 @@ struct LayerRowModel: Equatable {
     }
 
     static func == (a: LayerRowModel, b: LayerRowModel) -> Bool {
-        a.id == b.id && a.name == b.name && a.isFolder == b.isFolder && a.isSwitch == b.isSwitch && a.inSwitch == b.inSwitch && a.timelineOpen == b.timelineOpen && a.hasTrack == b.hasTrack
+        a.id == b.id && a.name == b.name && a.isFolder == b.isFolder && a.isSwitch == b.isSwitch && a.isText == b.isText && a.inSwitch == b.inSwitch && a.timelineOpen == b.timelineOpen && a.hasTrack == b.hasTrack
             && a.deformers == b.deformers && a.rigLink == b.rigLink
             && a.expanded == b.expanded
             && a.visible == b.visible && a.clipping == b.clipping && a.lockAlpha == b.lockAlpha
@@ -351,6 +354,15 @@ struct LayerRowView: View, Equatable {
                     }
                     .frame(width: 44, height: 36)
                     .overlay(Rectangle().stroke(Color.gray.opacity(0.5), lineWidth: 0.5))
+                    .overlay(alignment: .bottomTrailing) {
+                        if m.isText {
+                            Image(systemName: "textformat")
+                                .font(.system(size: 9, weight: .semibold))
+                                .padding(2)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 3))
+                                .help("文字レイヤー（文字ツールでクリックすると直せる）")
+                        }
+                    }
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
@@ -420,6 +432,9 @@ struct LayerRowView: View, Equatable {
         .contextMenu {
             Button("複製") { targetThis(); editor.duplicateSelectedLayers() }
             Button("下のレイヤーに結合") { editor.setActiveLayer(m.id); editor.mergeDown() }
+            if m.isText {
+                Button("文字をラスタライズ") { editor.rasterizeText(m.id) }
+            }
             Button("フォルダーを作成して挿入") { targetThis(); editor.groupSelectedLayers() }
             if m.isFolder {
                 Button(m.isSwitch ? L("ふつうのフォルダーに戻す") : L("スイッチフォルダーにする")) { editor.setSwitch(m.id, !m.isSwitch) }

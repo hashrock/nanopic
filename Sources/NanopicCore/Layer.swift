@@ -120,6 +120,8 @@ public struct LayerNode: Identifiable {
     public var psdID: UInt32 = 0
     /// スイッチフォルダー（子を常に 1 つだけ表示する）。フォルダーのときだけ意味がある
     public var isSwitch = false
+    /// 文字レイヤーの中身（画素のレイヤーのときだけ）。あれば画素はこれから作り直したもの。画素に手を入れると nil になる
+    public var text: TextContent?
 
     public init(id: UUID = UUID(), name: String, kind: LayerKind = .raster) {
         self.id = id
@@ -129,6 +131,7 @@ public struct LayerNode: Identifiable {
     }
 
     public var isFolder: Bool { kind == .folder }
+    public var isText: Bool { text != nil }
 }
 
 /// ドキュメントの状態。layers は下から上の順。

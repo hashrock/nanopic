@@ -17,6 +17,27 @@ final class AgentToolTests: XCTestCase {
     }
 
     /// 線画を描き、範囲を探して塗る。線の下まで塗られ、隣の範囲にははみ出さないこと
+    /// add_text で文字レイヤーを足し、get_document に中身が出て、edit_text で直せる
+    func testTextLayerTools() throws {
+        let ed = Editor(width: 200, height: 120)
+        let tb = AgentToolbox(editor: ed)
+        let added = try object(tb.call("add_text", ["text": "縦書き", "x": 180, "y": 10, "size": 20, "vertical": true, "color": "#112233"]))
+        let id = try XCTUnwrap(added["layer_id"] as? String)
+        let doc = try object(tb.call("get_document", [:]))
+        let layers = try XCTUnwrap(doc["layers"] as? [[String: Any]])
+        let t = try XCTUnwrap(layers.first { $0["id"] as? String == id }?["text"] as? [String: Any])
+        XCTAssertEqual(t["vertical"] as? Bool, true)
+        XCTAssertEqual(t["color"] as? String, "#112233")
+        _ = try tb.call("edit_text", ["layer_id": id, "text": "直した", "vertical": false])
+        let node = try XCTUnwrap(ed.doc.node(UUID(uuidString: id)!))
+        XCTAssertEqual(node.text?.string, "直した")
+        XCTAssertEqual(node.text?.vertical, false)
+        XCTAssertEqual(node.text?.size, 20)
+        _ = try tb.call("edit_text", ["layer_id": id, "rasterize": true])
+        XCTAssertNil(ed.doc.node(UUID(uuidString: id)!)?.text)
+        XCTAssertThrowsError(try tb.call("edit_text", ["layer_id": id, "text": "x"]))
+    }
+
     func testFlatColoringFlow() throws {
         let ed = Editor(width: 200, height: 120)
         let tb = AgentToolbox(editor: ed)

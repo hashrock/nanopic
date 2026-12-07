@@ -85,6 +85,10 @@ public final class Editor {
     public var selectionAntialias = true
     public var lassoFillAntialias = true
     public var textSettings = TextSettings()
+    /// 文字ツールで直している文字レイヤー（合成で隠す）。入力を終えたら nil に戻す
+    public var hiddenTextLayerID: UUID? {
+        didSet { if hiddenTextLayerID != oldValue { markAllDirty() } }
+    }
     public var grid = GridSettings()
     public private(set) var tips: [BrushTip] = BrushTip.builtins()
     public private(set) var floating: FloatingTransform?
@@ -359,9 +363,13 @@ public final class Editor {
         return versionCounter
     }
 
-    func contentChanged(_ layerID: UUID, rect: IntRect) {
+    /// 画素が変わった。keepsText でなければ、文字レイヤーはただの画素のレイヤーに戻る（TextLayers.swift）
+    func contentChanged(_ layerID: UUID, rect: IntRect, keepsText: Bool = false) {
         let v = nextVersion()
-        doc.modify(layerID) { $0.contentVersion = v }
+        doc.modify(layerID) {
+            $0.contentVersion = v
+            if !keepsText { $0.text = nil }
+        }
         revision += 1
         markDirty(rect)
     }
@@ -382,6 +390,9 @@ public final class Editor {
                     f.renderTile(layerID: id, key: key, out: out)
                 }
             }
+        } else if let id = hiddenTextLayerID {
+            // 文字レイヤーを直している間は、入力欄（とその見本）を見せ、レイヤーそのものは隠す
+            o.overrideTiles[id] = { _, _, _ in false }
         } else if let (ids, adj) = adjustment {
             let sel = doc.selection
             for id in ids {
@@ -825,14 +836,22 @@ public final class Editor {
             return
         }
         checkpoint(L("変形"))
+        // 選択範囲なしの平行移動なら、文字レイヤーは文字のまま動かす
+        let p = f.params
+        let translationOnly = f.originalSelection == nil && p.sx == 1 && p.sy == 1 && p.rotation == 0
+        var movedText: Set<UUID> = []
         for id in f.layerIDs {
+            if translationOnly, moveTextLayer(id, by: CGPoint(x: p.tx, y: p.ty)) {
+                movedText.insert(id)
+                continue
+            }
             guard let tiles = f.resultTiles(layerID: id, gen: gen) else { continue }
             doc.modify(id) { $0.tiles = tiles }
         }
         if f.originalSelection != nil {
             doc.selection = f.transformedSelection
         }
-        for id in f.layerIDs { contentChanged(id, rect: f.sourceRect.union(f.destBounds)) }
+        for id in f.layerIDs { contentChanged(id, rect: f.sourceRect.union(f.destBounds), keepsText: movedText.contains(id)) }
     }
 
     public func cancelTransform() {
@@ -979,7 +998,7 @@ public final class Editor {
     }
 
     /// アクティブレイヤーの上に挿入する位置
-    private func insertionPoint() -> (parent: [Int], index: Int) {
+    func insertionPoint() -> (parent: [Int], index: Int) {
         guard let id = doc.activeLayerID, let path = doc.indexPath(of: id) else { return ([], doc.layers.count) }
         return (Array(path.dropLast()), path.last! + 1)
     }
@@ -1119,6 +1138,7 @@ public final class Editor {
         doc.modify(lower.id) {
             $0.tiles = tiles
             $0.contentVersion = v
+            $0.text = nil
         }
         doc.activeLayerID = lower.id
         selectedLayerIDs = []
@@ -1295,6 +1315,9 @@ public final class Editor {
                 }
                 c.tiles = nb.withUnsafeBufferPointer { TileMap.from(buffer: $0.baseAddress!, width: width, height: height, gen: gen) }
                 c.contentVersion = nextVersion()
+                // 文字は基準点をずらす（画素はずらしたものと同じ）
+                c.text?.x -= Double(originX)
+                c.text?.y -= Double(originY)
             }
             c.children = n.children.map(resize)
             return c
@@ -1335,6 +1358,7 @@ public final class Editor {
                 let buf = rot.buffer(n.tiles.toBuffer(width: oldW, height: oldH))
                 c.tiles = buf.withUnsafeBufferPointer { TileMap.from(buffer: $0.baseAddress!, width: oldH, height: oldW, gen: gen) }
                 c.contentVersion = nextVersion()
+                c.text = nil
             }
             c.children = n.children.map(rotate)
             return c

@@ -24,6 +24,8 @@ struct PSDWriteOptions {
     var psb = false
     var depth = 8
     var compression: PSDChannelCompression = .rle
+    /// 書類の解像度（文字の大きさを Photoshop の pt に直すのに使う。write で書類から入れる）
+    var dpi: Double = 72
 
     init(psb: Bool = false, depth: Int = 8, compression: PSDChannelCompression = .rle) {
         self.psb = psb
@@ -59,6 +61,8 @@ public enum PSD {
         // 呼び出し側で振っていなくても、PSD には必ずレイヤー ID を入れる
         var doc = doc
         doc.assignPSDIDs()
+        var options = options
+        options.dpi = doc.dpi
         guard doc.width > 0, doc.height > 0 else { throw PSDError.corrupt("empty canvas") }
         guard options.depth == 8 || options.depth == 16 else { throw PSDError.unsupportedDepth(options.depth) }
         var w = PSDByteWriter()
@@ -154,6 +158,7 @@ public enum PSD {
                 var rec = PSDOutRecord(name: n.name)
                 rec.blendKey = n.blendMode == .passThrough ? "norm" : n.blendMode.psdKey
                 applyCommon(n, &rec)
+                rec.text = n.text
                 let r = n.tiles.contentBounds()?.intersection(canvas) ?? .zero
                 if r.isEmpty {
                     rec.channels = emptyChannels()
@@ -251,6 +256,16 @@ public enum PSD {
                 var s = PSDByteWriter()
                 s.u32(1)
                 w.infoBlock(switchFolderKey, s.b)
+            }
+            if let t = rec.text {
+                // Photoshop の文字（TySh）は横書きだけ書く（縦書きは Photoshop で確かめられるまで書かない。docs/text-layers.md）
+                if !t.vertical { w.infoBlock("TySh", PSDTypeTool.tySh(t, dpi: options.dpi)) }
+                if let json = try? textEncoder.encode(TextBlock(version: 1, text: t)) {
+                    var s = PSDByteWriter()
+                    s.u32(UInt32(json.count))
+                    s.bytes(Array(json))
+                    w.infoBlock(textLayerKey, s.b)
+                }
             }
             w.patch(extraStart, wide: false)
         }
@@ -510,6 +525,21 @@ private struct PSDPlanes {
 /// ほかのアプリは知らないキーを読み飛ばすので、ふつうのフォルダーに見える。ほかのアプリで保存し直すと消えることがある
 let switchFolderKey = "nSwt"
 
+/// 文字レイヤーの中身（Nanopic 独自の追加レイヤー情報）。中身は u32 の長さと、版つきの JSON（TextBlock）。
+/// 画素はいつも一緒に書くので、知らないアプリでもただの画素のレイヤーとして正しく見える
+let textLayerKey = "nTxt"
+
+struct TextBlock: Codable {
+    var version: Int
+    var text: TextContent
+}
+
+private let textEncoder: JSONEncoder = {
+    let e = JSONEncoder()
+    e.outputFormatting = [.sortedKeys]
+    return e
+}()
+
 private struct PSDOutRecord {
     var name: String
     var rect = IntRect.zero
@@ -522,6 +552,7 @@ private struct PSDOutRecord {
     var protection: UInt32?
     var layerID: UInt32?
     var isSwitch = false
+    var text: TextContent?
     var channels: [(Int16, [UInt8])] = []
 
     init(name: String) { self.name = name }
@@ -627,6 +658,7 @@ private struct PSDInRecord {
     var protection: UInt32?
     var layerID: UInt32?
     var isSwitch = false
+    var text: TextContent?
     var fillOpacity: UInt8?
     var maskRect = IntRect.zero
     var maskDefault: UInt8 = 0
@@ -928,6 +960,15 @@ private struct PSDReader {
                     if len >= 4 { rec.layerID = try u32() }
                 case switchFolderKey:
                     if len >= 4 { rec.isSwitch = try u32() != 0 }
+                case textLayerKey:
+                    // 新しい版の書式や壊れた中身は読み飛ばす（画素のレイヤーとして開く）
+                    if len >= 4 {
+                        let n = Int(try u32())
+                        if n <= len - 4 {
+                            let json = Data(buf[pos..<pos + n])
+                            if let b = try? JSONDecoder().decode(TextBlock.self, from: json), b.version == 1 { rec.text = b.text }
+                        }
+                    }
                 case "iOpa":
                     if len >= 1 { rec.fillOpacity = try u8() }
                 default:
@@ -1104,6 +1145,7 @@ private struct PSDReader {
                 if bm == .passThrough { bm = .normal }
                 node.blendMode = bm
                 node.tiles = PSDReader.layerTiles(rec, canvas: canvas)
+                node.text = rec.text
             }
             var op = Float(rec.opacity) / 255
             if node.kind == .raster, let f = rec.fillOpacity { op *= Float(f) / 255 }

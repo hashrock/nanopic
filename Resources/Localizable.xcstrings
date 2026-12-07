@@ -5426,6 +5426,56 @@
           }
         }
       }
+    },
+    "文字レイヤー（文字ツールでクリックすると直せる）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text layer (click it with the Text tool to edit)"
+          }
+        }
+      }
+    },
+    "文字をラスタライズ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rasterize Text"
+          }
+        }
+      }
+    },
+    "縦書き" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical"
+          }
+        }
+      }
+    },
+    "クリックした所に文字レイヤーを作る。文字レイヤーをクリックすると直せる\n⌥Return で改行、Return で確定、Esc で取り消し" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to create a text layer. Click a text layer to edit it.\n⌥Return for a new line, Return to commit, Esc to cancel"
+          }
+        }
+      }
+    },
+    "文字の編集" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Text"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
