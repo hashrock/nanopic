@@ -107,7 +107,7 @@ struct StatusBar: View {
                     .frame(width: 90, alignment: .leading)
             }
             Spacer()
-            if state.mode == .draw {
+            if state.isWork && state.mode == .draw {
                 Toggle("タイムライン", isOn: Binding(get: { state.showsTimelineInDraw }, set: { state.showsTimelineInDraw = $0 }))
                     .toggleStyle(.checkbox)
                     .help("描くモードでもタイムラインを出す（パラパラ用、⌥⌘L）")

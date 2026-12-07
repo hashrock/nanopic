@@ -325,3 +325,21 @@ extension AgentToolTests {
         }
     }
 }
+
+extension AgentToolTests {
+    /// 一枚絵の書類では、タイムライン・リグのツールを断る（作品にすれば使える）
+    func testWorkOnlyToolsAreRefusedOnSinglePicture() throws {
+        let ed = Editor(width: 16, height: 16)
+        let tb = AgentToolbox(editor: ed)
+        var work = false
+        tb.isWork = { work }
+        XCTAssertThrowsError(try tb.call("timeline", [:]))
+        XCTAssertThrowsError(try tb.call("add_parameter", ["name": "首"]))
+        XCTAssertNoThrow(try tb.call("get_document", [:]), "描くためのツールは使える")
+        work = true
+        XCTAssertNoThrow(try tb.call("timeline", [:]))
+        for name in AgentToolbox.workOnlyTools {
+            XCTAssertTrue(tb.tools.contains { $0.name == name } || name.hasPrefix("export_"), "知らないツール名: \(name)")
+        }
+    }
+}

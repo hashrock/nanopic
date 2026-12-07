@@ -33,7 +33,7 @@ extension AppState {
         tryPageAction { try showPage(ids[i]) }
     }
 
-    /// 書類を作品にする（まだなら）。保存するときは作品（.npic）になる
+    /// 書類を作品にする（まだなら）。保存するときは作品（.npic）になる。画面からは「作品にする」（makeWork）を通す
     @discardableResult
     func ensureBook() -> WorkBook {
         if let b = activeDocument.book { return b }
@@ -42,17 +42,24 @@ extension AppState {
         return b
     }
 
+    /// ファイル > 作品にする。タイムライン・リグ・ページの UI が出る。保存は .npic になり、元の PSD は残る
+    func makeWork() {
+        guard !isWork else { return }
+        ensureBook()
+        editor.timelineOpen = timelineOpen
+        flashStatus(L("作品にしました。タイムライン・リグ・ページが使えます。保存すると .npic になります"))
+    }
+
     /// 今のページの次に白紙のページを足し、そこへ切り替える（大きさは今のページと同じ）
     func addPage() {
-        let book = ensureBook()
+        guard let book = activeDocument.book else { return }
         let id = book.addPage(after: editor.workPageID, width: editor.doc.width, height: editor.doc.height)
         tryPageAction { try showPage(id) }
     }
 
     /// 今のページを複製して次に置き、そこへ切り替える
     func duplicatePage() {
-        let book = ensureBook()
-        guard let current = editor.workPageID else { return }
+        guard let book = activeDocument.book, let current = editor.workPageID else { return }
         tryPageAction { try showPage(try book.duplicatePage(current)) }
     }
 

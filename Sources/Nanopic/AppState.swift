@@ -38,7 +38,9 @@ final class AppState {
             canvasView?.requestDisplay()
         }
     }
-    var timelineOpen: Bool { mode == .rig || showsTimelineInDraw }
+    var timelineOpen: Bool { isWork && (mode == .rig || showsTimelineInDraw) }
+    /// 今の書類が作品か。タイムライン・リグ・ページの UI は作品でだけ出す（docs/npic.md「一枚絵と作品の画面」）
+    var isWork: Bool { activeDocument.book != nil }
     /// 新規作成のしかた（設定 ＞ 新規作成）
     var newDocumentPreferences = NewDocumentPreferences.load() {
         didSet { if newDocumentPreferences != oldValue { newDocumentPreferences.save() } }
@@ -349,6 +351,8 @@ final class AppState {
             // 壊れたサイドカーは、次に保存するとき書き直す
             let sidecar = (try? Sidecar.read(for: url)) ?? nil
             newEditor.load(doc, url: url, sidecar: sidecar ?? Sidecar())
+            // 1.x のサイドカーにタイムライン・リグがあれば、作品として開く（保存は .npic。元の PSD とサイドカーは残る）
+            if newEditor.needsWork { book = WorkBook(editor: newEditor) }
         } else {
             guard let img = ImageUtil.loadImage(url: url),
                   let doc = Editor.document(from: img, name: url.deletingPathExtension().lastPathComponent) else {
@@ -386,12 +390,6 @@ final class AppState {
     @discardableResult
     func saveAs() -> Bool {
         saveAs(type: saveType)
-    }
-
-    /// 作品（.npic）として保存する。動きのない書類も作品にできる（元の PSD は残る）
-    @discardableResult
-    func saveAsWork() -> Bool {
-        saveAs(type: .nanopicWork)
     }
 
     private func saveAs(type: UTType) -> Bool {

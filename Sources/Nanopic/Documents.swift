@@ -106,6 +106,8 @@ extension AppState {
 
     /// editor を画面につなぐ（道具の状態は old から引き継ぐ）。activeDocument.editor はもう editor になっていること
     func attach(_ editor: Editor, from old: Editor) {
+        // 一枚絵の書類ではリグモードにしない（タイムラインも timelineOpen で閉じる）
+        if !isWork && mode == .rig { setMode(.draw) }
         editor.adoptToolState(from: old)
         editor.timelineOpen = timelineOpen
         if editor.showsDeformation != (mode == .rig) { editor.setShowsDeformation(mode == .rig) }
@@ -199,16 +201,19 @@ struct DocumentTabBar: View {
                 }
             }
             // 「描く｜リグ」の切り替え。ウィンドウのツールバーに置くと、それだけのために一段使ってしまうので、タブの並びの右端に置く
-            Picker("モード", selection: Binding(get: { state.mode }, set: { state.setMode($0) })) {
-                Text(WorkMode.draw.title).tag(WorkMode.draw)
-                Text(WorkMode.rig.title).tag(WorkMode.rig)
+            // 作品でだけ出す（一枚絵にはリグがない）
+            if state.isWork {
+                Picker("モード", selection: Binding(get: { state.mode }, set: { state.setMode($0) })) {
+                    Text(WorkMode.draw.title).tag(WorkMode.draw)
+                    Text(WorkMode.rig.title).tag(WorkMode.rig)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .help("描くモードとリグモードを切り替える（⌥⌘T）")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
-            .padding(.horizontal, 8)
-            .help("描くモードとリグモードを切り替える（⌥⌘T）")
         }
         .frame(height: 28)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -5277,16 +5277,6 @@
         }
       }
     },
-    "作品として保存..." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save as Work..."
-          }
-        }
-      }
-    },
     "PSD として書き出し..." : {
       "localizations" : {
         "en" : {
@@ -5343,6 +5333,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't open the page: %@"
+          }
+        }
+      }
+    },
+    "作品にする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Work"
+          }
+        }
+      }
+    },
+    "作品にしました。タイムライン・リグ・ページが使えます。保存すると .npic になります" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made into a work. You can now use the timeline, rig and pages. It will be saved as .npic."
           }
         }
       }

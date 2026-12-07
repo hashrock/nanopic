@@ -39,6 +39,7 @@ extension AppState {
 
     func makeAgentToolbox() -> AgentToolbox {
         let tb = AgentToolbox(editor: editor)
+        tb.isWork = { [unowned self] in MainActor.assumeIsolated { isWork } }
         tb.addSchemas(appToolSchemas)
         tb.extraTools = [
             tb.tool("new_document") { [unowned self] a in
@@ -110,6 +111,11 @@ extension AppState {
                 }
                 return [.text("保存しました: \(url.path)")]
             },
+            tb.tool("make_work") { [unowned self] _ in
+                let already = isWork
+                makeWork()
+                return [.text(already ? "もう作品です" : "作品にしました。タイムライン・リグ・ページが使えます。保存は .npic になります（元の PSD は残ります）")]
+            },
             tb.tool("pages") { [unowned self] a in
                 // 操作（どれか 1 つ）: show（page）・add（duplicate）・delete（page）・move（page, to）。なければ一覧だけ
                 let current = pageIDs
@@ -119,7 +125,11 @@ extension AppState {
                     guard ids.indices.contains(n - 1) else { throw AgentError("\(k) は 1〜\(max(ids.count, 1)) で指定してください") }
                     return ids[n - 1]
                 }
-                switch try a.string("action") {
+                let action = try a.string("action")
+                if !isWork, ![nil, "list"].contains(action) {
+                    throw AgentError("一枚絵の書類にはページを足せません。make_work で作品にしてから呼んでください（保存は .npic になります）")
+                }
+                switch action {
                 case nil, "list": break
                 case "show": try showPage(page("page"))
                 case "add": try a.bool("duplicate") == true ? duplicatePage() : addPage()

@@ -148,8 +148,19 @@ public final class AgentToolbox {
 
     public var tools: [AgentTool] { coreTools + moreTools + extraTools }
 
+    /// 作品（docs/npic.md）でだけ使えるツール（タイムライン・リグ・動画）。一枚絵の書類では断る
+    public static let workOnlyTools: Set<String> = [
+        "timeline", "set_key", "rig", "add_deformer", "add_parameter", "set_form", "add_motion", "add_turn",
+        "export_mp4", "export_movie",
+    ]
+    /// 今の書類が作品か（アプリが渡す。既定は作品として扱う）
+    public var isWork: () -> Bool = { true }
+
     public func call(_ name: String, _ args: [String: Any]) throws -> [AgentContent] {
         guard let tool = tools.first(where: { $0.name == name }) else { throw AgentError("知らないツールです: \(name)") }
+        if Self.workOnlyTools.contains(name), !isWork() {
+            throw AgentError("一枚絵の書類ではタイムラインとリグは使えません。make_work で作品にしてから呼んでください（保存は .npic になります）")
+        }
         return try tool.handler(AgentArgs(args))
     }
 

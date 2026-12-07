@@ -16,7 +16,7 @@ extension AppState {
     static let rigTools: [Tool] = [.selectRect, .hand, .zoom]
 
     func setMode(_ m: WorkMode) {
-        guard m != mode else { return }
+        guard m != mode, m == .draw || isWork else { return }
         editor.commitTransform()
         if m == .rig {
             if adjustmentKind != nil { closeAdjustment(commit: false) }

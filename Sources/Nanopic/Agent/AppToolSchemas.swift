@@ -146,8 +146,16 @@ let appToolSchemas = ##"""
       "type": "object"
     }
   },
+  "make_work": {
+    "description": "一枚絵の書類を作品にする。作品ではタイムライン・リグ・複数ページが使える（一枚絵では使えない）。保存は .npic になり、元の PSD は残る。",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    }
+  },
   "pages": {
-    "description": "作品のページを見る・切り替える・足す・消す・並べ替える。ページは 1 から数える。1 枚絵の書類にページを足すと作品になり、保存は .npic になる。ページの削除と並べ替えは undo できない。結果はページ数と今のページ。",
+    "description": "作品のページを見る・切り替える・足す・消す・並べ替える。ページは 1 から数える。一枚絵の書類では一覧だけ（先に make_work で作品にする）。ページの削除と並べ替えは undo できない。結果はページ数と今のページ。",
     "inputSchema": {
       "properties": {
         "action": {

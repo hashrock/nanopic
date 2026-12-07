@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
         // ⌥⌘T: リグモードの入り切り（メニューのショートカットが効かないことがあるので、ここでも受ける）
-        if flags == [.command, .option], e.charactersIgnoringModifiers?.lowercased() == "t" {
+        if flags == [.command, .option], e.charactersIgnoringModifiers?.lowercased() == "t", state.isWork {
             state.setMode(state.mode == .rig ? .draw : .rig)
             return nil
         }
@@ -323,7 +323,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("s")
             Button("別名で保存...") { state.saveAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-            Button("作品として保存...") { state.saveAsWork() }
+            Button("作品にする") { state.makeWork() }
+                .disabled(state.isWork)
             Button("PSD として書き出し...") { state.exportPSD() }
             Divider()
             Button("書き出し設定...") { state.openPublishSettings() }
@@ -331,12 +332,14 @@ struct AppCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .option])
             Button("PNG として書き出し...") { state.exportPNG() }
                 .keyboardShortcut("e", modifiers: [.command, .shift, .option])
-            Menu("動画を書き出し") {
-                ForEach(MovieFormat.allCases, id: \.self) { f in
-                    Button(L("\(f.displayName)...")) { state.exportMovie(f) }
+            if state.isWork {
+                Menu("動画を書き出し") {
+                    ForEach(MovieFormat.allCases, id: \.self) { f in
+                        Button(L("\(f.displayName)...")) { state.exportMovie(f) }
+                    }
                 }
+                .disabled(editor.timeline.isEmpty)
             }
-            .disabled(editor.timeline.isEmpty)
             Button("画像をレイヤーとして読み込み...") { state.importImageAsLayer() }
         }
         CommandGroup(replacing: .undoRedo) {
@@ -457,10 +460,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut("1")
             Button("回転をリセット") { state.canvasView?.resetRotation() }
             Divider()
-            Toggle("リグモード", isOn: Binding(get: { state.mode == .rig }, set: { state.setMode($0 ? .rig : .draw) }))
-                .keyboardShortcut("t", modifiers: [.command, .option])
-            Toggle("タイムラインを表示", isOn: Binding(get: { state.showsTimelineInDraw }, set: { state.showsTimelineInDraw = $0 }))
-                .keyboardShortcut("l", modifiers: [.command, .option])
+            // 作品でだけ使える（一枚絵では出さない）
+            if state.isWork {
+                Toggle("リグモード", isOn: Binding(get: { state.mode == .rig }, set: { state.setMode($0 ? .rig : .draw) }))
+                    .keyboardShortcut("t", modifiers: [.command, .option])
+                Toggle("タイムラインを表示", isOn: Binding(get: { state.showsTimelineInDraw }, set: { state.showsTimelineInDraw = $0 }))
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+            }
             Menu("パネル") {
                 ForEach(PanelKind.allCases) { kind in
                     Toggle(kind.title, isOn: Binding(get: { state.panelLayout[kind].visible }, set: { state.panelLayout[kind].visible = $0 }))
