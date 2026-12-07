@@ -174,3 +174,39 @@ final class SidecarTests: XCTestCase {
         XCTAssertEqual(s.version, Sidecar.currentVersion)
     }
 }
+
+extension SidecarTests {
+    /// 2.0: 素の PSD には新しくサイドカーを作らない。1.x のサイドカーがあれば書き直す（外したスイッチの印が戻らないように）
+    func testWriteIfPresentOnlyUpdatesExisting() throws {
+        let dir = try tempDir()
+        let psd = dir.appendingPathComponent("絵.psd")
+        try Data().write(to: psd)
+        try sidecar(switchFolders: [1]).writeIfPresent(for: psd)
+        XCTAssertNil(try Sidecar.read(for: psd), "なければ作らない")
+
+        try sidecar(switchFolders: [1]).write(for: psd)
+        try Sidecar().writeIfPresent(for: psd)
+        XCTAssertEqual(try Sidecar.read(for: psd)?.switchFolders ?? [], [], "あれば書き直す")
+    }
+
+    /// 素の PSD の書き出し設定はアプリの設定に、PSD のパスごとに持つ
+    func testPublishStore() throws {
+        let suite = "PublishStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let store = PublishStore(defaults: defaults)
+        let a = URL(fileURLWithPath: "/tmp/a.psd"), b = URL(fileURLWithPath: "/tmp/b.psd")
+        var s = PublishSettings()
+        s.outputWidth = 640
+        store.set(s, for: a)
+        XCTAssertEqual(store.settings(for: a), s)
+        XCTAssertNil(store.settings(for: b))
+
+        let ed = Editor(width: 8, height: 8)
+        ed.adoptStoredPublishSettings(store, for: a)
+        XCTAssertEqual(ed.doc.publish, s)
+        XCTAssertFalse(ed.isDirty)
+        store.set(nil, for: a)
+        XCTAssertNil(store.settings(for: a))
+    }
+}

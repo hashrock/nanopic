@@ -364,6 +364,7 @@ final class PadState {
                 let inside = appFolders.contains(url)
                 let sidecar = inside ? ((try? Sidecar.read(for: url)) ?? nil) : nil
                 doc.editor.load(psd, url: url, sidecar: sidecar ?? Sidecar())
+                doc.editor.adoptStoredPublishSettings(for: url)
                 doc.isOutsideDocument = !inside
                 noteRecentFile(url)
                 // 上書き保存できるよう、閉じるまでアクセス権を持っておく
@@ -516,8 +517,9 @@ final class PadState {
         var sidecarError: Error?
         // サイドカーはアプリのフォルダーの中でだけ書く（外の場所は素の PSD）
         if inside {
-            do { try editor.sidecar.write(for: url) } catch { sidecarError = error }
+            do { try editor.sidecar.writeIfPresent(for: url) } catch { sidecarError = error }
         }
+        PublishStore().set(editor.doc.publish, for: url)
         editor.markSaved(url: url)
         doc.isOutsideDocument = !inside
         // 上書き保存できるよう、閉じるまでアクセス権を持っておく
@@ -576,7 +578,9 @@ final class PadState {
         let data = try psdData(doc.editor)
         try CoordinatedFile.write(data, to: url)
         // サイドカー（作品.nanopic）はアプリのフォルダーの中でだけ書く。外の場所では隣に手を出せないので、素の PSD だけを書く
-        if appFolders.contains(url) { try doc.editor.sidecar.write(for: url) }
+        // 2.0: 新しくは作らず、1.x のサイドカーがあれば書き直す
+        if appFolders.contains(url) { try doc.editor.sidecar.writeIfPresent(for: url) }
+        PublishStore().set(doc.editor.doc.publish, for: url)
         doc.editor.markSaved(url: url)
     }
 

@@ -356,6 +356,7 @@ final class AppState {
             // 壊れたサイドカーは、次に保存するとき書き直す
             let sidecar = (try? Sidecar.read(for: url)) ?? nil
             newEditor.load(doc, url: url, sidecar: sidecar ?? Sidecar())
+            newEditor.adoptStoredPublishSettings(for: url)
             // 1.x のサイドカーにタイムライン・リグがあれば、作品として開く（保存は .npic。元の PSD とサイドカーは残る）
             if newEditor.needsWork { book = WorkBook(editor: newEditor) }
         } else {
@@ -463,7 +464,9 @@ final class AppState {
         editor.prepareForSave()
         let data = try PSD.write(editor.doc)
         try data.write(to: url, options: .atomic)
-        try editor.sidecar.write(for: url)
+        // 2.0: 素の PSD にはサイドカーを作らない（1.x のサイドカーがあれば書き直す）。書き出し設定はアプリの設定へ
+        try editor.sidecar.writeIfPresent(for: url)
+        PublishStore().set(editor.doc.publish, for: url)
         editor.workPageID = nil
         activeDocument.book = nil
         editor.markSaved(url: url)

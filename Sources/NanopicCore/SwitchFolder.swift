@@ -3,7 +3,8 @@ import Foundation
 /// スイッチフォルダー: 子のうち常に 1 つだけを表示するフォルダー（表情の差分、口パク、コマ送りなど）。
 /// どの子を出しているかは子の表示状態そのもので持つので、PSD にはふつうのフォルダーとして保存できる。
 /// スイッチである印は PSD のフォルダーに独自のブロック（switchFolderKey）で持つ。
-/// 1.x の版でも読めるよう、サイドカーの switchFolders にも当面は書く（2.0 でやめる）。読むときは両方を合わせる。
+/// 2.0 では素の PSD にサイドカーを作らない。1.x のサイドカーが残っていれば、その switchFolders も書き直す（Sidecar.writeIfPresent）。
+/// 読むときは PSD とサイドカーの両方を合わせる。
 extension Editor {
     /// id の親がスイッチフォルダーか
     public func isInSwitch(_ id: UUID) -> Bool {

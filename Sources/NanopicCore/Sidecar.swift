@@ -66,6 +66,15 @@ public struct Sidecar: Codable, Equatable, Sendable {
         try RelatedFile.write(try enc.encode(s), to: url, primary: psd)
     }
 
+    /// 2.0 の保存: 素の PSD には新しくサイドカーを作らない（docs/npic.md）。1.x で作ったサイドカー（新旧どちらの名前でも）が
+    /// あれば、中身がずれないよう書き直す（残しておくと、外したスイッチの印などが次に開いたとき戻ってしまう）
+    public func writeIfPresent(for psd: URL) throws {
+        let present = ((try? RelatedFile.read(Self.url(for: psd), primary: psd)) ?? nil) != nil
+            || FileManager.default.fileExists(atPath: Self.legacyURL(for: psd).path)
+        guard present else { return }
+        try write(for: psd)
+    }
+
     private enum CodingKeys: String, CodingKey { case version, switchFolders, timeline, rig, publish }
 
     /// 知らない項目や足りない項目があっても読めるようにする
