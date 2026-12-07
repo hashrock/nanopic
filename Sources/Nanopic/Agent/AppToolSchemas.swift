@@ -60,6 +60,21 @@ let appToolSchemas = ##"""
       "type": "object"
     }
   },
+  "export_psd": {
+    "description": "今のページを素の PSD として書き出す（レイヤーとスイッチフォルダーだけ。タイムラインとリグは入らない）。開いている書類の保存先や、保存していない状態は変えない。",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "description": "絶対パス（.psd）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    }
+  },
   "export_png": {
     "description": "見た目を 1 枚の PNG に書き出す。",
     "inputSchema": {

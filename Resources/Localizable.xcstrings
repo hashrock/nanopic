@@ -5256,6 +5256,46 @@
           }
         }
       }
+    },
+    "タイムラインかリグがあるので、作品（.npic）として保存します。元のファイルはそのまま残ります" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This document has a timeline or rig, so it will be saved as a work (.npic). The original file stays as it is."
+          }
+        }
+      }
+    },
+    "タイムラインとリグは入りません。レイヤーとスイッチフォルダーだけを書き出します" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The timeline and rig are not included. Only layers and switch folders are exported."
+          }
+        }
+      }
+    },
+    "作品として保存..." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as Work..."
+          }
+        }
+      }
+    },
+    "PSD として書き出し..." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export as PSD..."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

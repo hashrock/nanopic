@@ -381,12 +381,52 @@ final class AppState {
 
     @discardableResult
     func saveAs() -> Bool {
+        saveAs(type: saveType)
+    }
+
+    /// 作品（.npic）として保存する。動きのない書類も作品にできる（元の PSD は残る）
+    @discardableResult
+    func saveAsWork() -> Bool {
+        saveAs(type: .nanopicWork)
+    }
+
+    private func saveAs(type: UTType) -> Bool {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [saveType]
+        panel.allowedContentTypes = [type]
         panel.nameFieldStringValue = editor.fileURL?.deletingPathExtension().lastPathComponent
             ?? (activeDocument.name as NSString).deletingPathExtension
+        if type == .nanopicWork, editor.needsWork, editor.fileURL?.pathExtension.lowercased() != Work.pathExtension {
+            panel.message = L("タイムラインかリグがあるので、作品（.npic）として保存します。元のファイルはそのまま残ります")
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         return write(to: url)
+    }
+
+    /// 今のページを素の PSD として書き出す（スイッチの印は入り、タイムラインとリグは入らない）。
+    /// 開いている書類の保存先や、保存していない状態は変えない
+    func exportPSD() {
+        editor.commitTransform()
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "psd")!]
+        panel.nameFieldStringValue = editor.fileURL?.deletingPathExtension().lastPathComponent
+            ?? (activeDocument.name as NSString).deletingPathExtension
+        if editor.needsWork {
+            panel.message = L("タイムラインとリグは入りません。レイヤーとスイッチフォルダーだけを書き出します")
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try writePSDCopy(to: url)
+            flashStatus(L("「\(url.lastPathComponent)」に書き出しました"))
+        } catch {
+            showError(L("書き出しに失敗しました: \(String(describing: error))"))
+        }
+    }
+
+    /// PSD の写しを書く（サイドカーは書かない。保存先や保存済みの状態は変えない）
+    func writePSDCopy(to url: URL) throws {
+        editor.commitTransform()
+        editor.prepareForSave()
+        try PSD.write(editor.doc).write(to: url, options: .atomic)
     }
 
     private func write(to url: URL) -> Bool {

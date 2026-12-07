@@ -107,6 +107,12 @@ extension AppState {
                 }
                 return [.text("保存しました: \(url.path)")]
             },
+            tb.tool("export_psd") { [unowned self] a in
+                let url = try fileURL(a)
+                guard url.pathExtension.lowercased() == "psd" else { throw AgentError("path の拡張子は .psd にしてください") }
+                try fileAccess(url) { try writePSDCopy(to: url) }
+                return [.text("書き出しました: \(url.path)" + (editor.needsWork ? "（タイムラインとリグは入っていません）" : ""))]
+            },
             tb.tool("set_view") { [unowned self] a in
                 guard let canvas = canvasView else { throw AgentError("キャンバスが開いていません") }
                 if let r = try a.rect("region") {

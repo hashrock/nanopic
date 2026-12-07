@@ -323,6 +323,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("s")
             Button("別名で保存...") { state.saveAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("作品として保存...") { state.saveAsWork() }
+            Button("PSD として書き出し...") { state.exportPSD() }
             Divider()
             Button("書き出し設定...") { state.openPublishSettings() }
             Button("書き出す") { state.publishNow() }
