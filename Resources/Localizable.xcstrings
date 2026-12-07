@@ -5287,12 +5287,12 @@
         }
       }
     },
-    "ページが複数ある作品は PSD に保存できません" : {
+    "作品は PSD に保存できません。PSD として書き出しを使ってください" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A work with more than one page can't be saved as a PSD"
+            "value" : "A work can't be saved as a PSD. Use Export as PSD instead."
           }
         }
       }

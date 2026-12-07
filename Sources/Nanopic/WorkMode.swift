@@ -40,6 +40,7 @@ extension AppState {
 extension AppState {
     /// 編集中のレイヤー（フォルダー）におまかせの動きを付け、リグモードで再生して見せる
     func addMotion(_ preset: MotionPreset) {
+        guard isWork else { return }
         guard let id = editor.activeLayerID, editor.addMotion(preset, to: id) != nil else {
             showError(L("動かす絵がありません。描いてあるレイヤーかフォルダーを選んでください。"))
             return
@@ -51,6 +52,7 @@ extension AppState {
 
     /// 編集中のフォルダー（レイヤー）を立体的に振り向かせ、リグモードで見回すループを再生する
     func addTurn() {
+        guard isWork else { return }
         guard let id = editor.activeLayerID, editor.addTurn(to: id) != nil else {
             showError(L("振り向かせる絵がありません。顔などのパーツをまとめたフォルダーか、描いてあるレイヤーを選んでください。"))
             return

@@ -412,15 +412,18 @@ struct AppCommands: Commands {
             Button("下のレイヤーに結合") { editor.mergeDown() }
                 .keyboardShortcut("e")
             Button("レイヤーを削除") { editor.deleteSelectedLayers() }
-            Divider()
-            Menu("おまかせで動かす") {
-                ForEach(MotionPreset.allCases, id: \.self) { p in
-                    Button(p.displayName) { state.addMotion(p) }
+            // 動きを付ける操作は作品でだけ出す（一枚絵に見えない動きが付かないよう。docs/npic.md「一枚絵と作品の画面」）
+            if state.isWork {
+                Divider()
+                Menu("おまかせで動かす") {
+                    ForEach(MotionPreset.allCases, id: \.self) { p in
+                        Button(p.displayName) { state.addMotion(p) }
+                    }
                 }
-            }
-            .disabled(editor.activeLayerID == nil)
-            Button("立体的に振り向かせる") { state.addTurn() }
                 .disabled(editor.activeLayerID == nil)
+                Button("立体的に振り向かせる") { state.addTurn() }
+                    .disabled(editor.activeLayerID == nil)
+            }
             Divider()
             Button("下のレイヤーでクリッピング") {
                 if let l = editor.doc.activeLayer {
