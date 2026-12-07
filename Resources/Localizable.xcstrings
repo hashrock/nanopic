@@ -5567,26 +5567,6 @@
         }
       }
     },
-    "描画色にする" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use Main Color"
-          }
-        }
-      }
-    },
-    "文字レイヤーをクリックで選ぶ。ドラッグ・矢印キーで移動、ダブルクリックで文字を直す\n⌘⇧+クリック（どのツールでも）で、その画素のレイヤーを選ぶ" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click a text layer to select it. Drag or use the arrow keys to move it; double-click to edit the text.\n⌘⇧-click (with any tool) selects the layer under that pixel"
-          }
-        }
-      }
-    },
     "今の設定で、筆圧を弱→強→弱に変えて描いた見本" : {
       "localizations" : {
         "en" : {
@@ -5633,36 +5613,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tip shape (with angle and roundness applied)"
-          }
-        }
-      }
-    },
-    "オブジェクト選択" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Object Selection"
-          }
-        }
-      }
-    },
-    "文字レイヤーの移動" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move Text Layer"
-          }
-        }
-      }
-    },
-    "文字レイヤーを選んでドラッグで動かす。2 回タップで文字を直す" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select a text layer and drag to move it. Double-tap to edit the text"
           }
         }
       }

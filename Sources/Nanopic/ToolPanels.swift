@@ -17,7 +17,7 @@ struct ToolBarView: View {
     private let groups: [[Tool]] = [
         [.brush, .eraser, .fill, .lassoFill, .lassoErase, .text, .eyedropper],
         [.selectRect, .selectEllipse, .lasso, .wand],
-        [.object, .move, .transform],
+        [.move, .transform],
         [.hand, .zoom],
     ]
 
@@ -99,8 +99,6 @@ struct ToolOptionsView: View {
                     Text("左右にドラッグでズーム").font(.caption).foregroundStyle(.secondary)
                 case .text:
                     TextOptionsView(settings: $editor.textSettings)
-                case .object:
-                    ObjectOptionsView(editor: editor)
                 }
             }
             .padding(10)
@@ -327,34 +325,6 @@ struct BrushOptionsView: View {
             .background(Color.gray.opacity(0.12))
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .help("画像からブラシ先端を読み込み")
-        }
-    }
-}
-
-/// オブジェクト選択の設定: 選んでいる文字レイヤーの中身をその場で変える（続けて変えたものは取り消し 1 回分）
-struct ObjectOptionsView: View {
-    @Bindable var editor: Editor
-
-    var body: some View {
-        let _ = editor.revision
-        VStack(alignment: .leading, spacing: 10) {
-            if let layer = editor.doc.activeLayer, let t = layer.text {
-                Text(layer.name).font(.caption.bold()).lineLimit(1)
-                TextOptionsView(settings: Binding(get: { t.settings }, set: { s in
-                    guard var c = editor.doc.node(layer.id)?.text else { return }
-                    c.settings = s
-                    editor.setText(c, layerID: layer.id, coalesceKey: "object-\(layer.id)")
-                }), showsHelp: false)
-                Button("描画色にする") {
-                    guard var c = editor.doc.node(layer.id)?.text else { return }
-                    c.color = editor.mainColor
-                    editor.setText(c, layerID: layer.id)
-                }
-                .controlSize(.small)
-                .disabled(t.color == editor.mainColor)
-            }
-            Text("文字レイヤーをクリックで選ぶ。ドラッグ・矢印キーで移動、ダブルクリックで文字を直す\n⌘⇧+クリック（どのツールでも）で、その画素のレイヤーを選ぶ")
-                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

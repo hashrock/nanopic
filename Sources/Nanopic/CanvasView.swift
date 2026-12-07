@@ -30,8 +30,6 @@ final class CanvasView: NSView, CanvasRenderHost {
         case none
         case stroke
         case pan(start: CGPoint, startOffset: CGPoint)
-        /// オブジェクト選択で文字レイヤーを動かしている
-        case object(start: CGPoint)
         case zoomDrag(start: CGPoint, startZoom: CGFloat, anchor: CGPoint)
         case brushSize(start: CGPoint, startSize: Float)
         case selectShape(start: CGPoint, ellipse: Bool, op: SelectionOp)
@@ -143,7 +141,7 @@ final class CanvasView: NSView, CanvasRenderHost {
         overlay.needsDisplay = true
         // 文字の入力中: ほかのツールに替えたら確定、表示や設定が変わったら入力欄を合わせる
         if textEntry.isActive {
-            if editor.tool == .text || editor.tool == .object { textEntry.updateAppearance() } else { textEntry.finish(commit: true) }
+            if editor.tool == .text { textEntry.updateAppearance() } else { textEntry.finish(commit: true) }
         }
     }
 
@@ -383,16 +381,6 @@ final class CanvasView: NSView, CanvasRenderHost {
             drag = .zoomDrag(start: vp, startZoom: zoom, anchor: vp)
         case .text:
             textEntry.begin(at: cp)
-        case .object:
-            // クリックで文字レイヤーを選び、そのままドラッグで動かす。ダブルクリックで文字を直す
-            if let id = editor.textLayer(at: cp) {
-                if e.clickCount >= 2 {
-                    textEntry.begin(at: cp)
-                } else {
-                    editor.setActiveLayer(id)
-                    if editor.beginObjectMove(id) { drag = .object(start: cp) }
-                }
-            }
         }
         overlay.needsDisplay = true
     }
@@ -404,8 +392,6 @@ final class CanvasView: NSView, CanvasRenderHost {
         switch drag {
         case .stroke:
             editor.continueStroke(strokeInput(e))
-        case let .object(start):
-            editor.moveObject(by: CGPoint(x: cp.x - start.x, y: cp.y - start.y))
         case let .pan(start, startOffset):
             offset = CGPoint(x: startOffset.x + vp.x - start.x, y: startOffset.y + vp.y - start.y)
             viewChanged()
@@ -465,8 +451,6 @@ final class CanvasView: NSView, CanvasRenderHost {
         switch drag {
         case .stroke:
             editor.endStroke()
-        case .object:
-            editor.endObjectMove()
         case .pan:
             cursorUpdate(with: e)
         case let .selectShape(_, ellipse, op):
@@ -761,20 +745,6 @@ final class OverlayView: NSView {
         let doc = editor.doc
         let t = canvas.canvasToView
         let canvasRect = CGRect(x: 0, y: 0, width: doc.width, height: doc.height)
-
-        // オブジェクト選択: 選んでいる文字レイヤーの枠
-        if editor.tool == .object, let l = doc.activeLayer, l.text != nil, l.id != editor.hiddenTextLayerID,
-           let b = l.tiles.contentBounds() {
-            ctx.saveGState()
-            var bt = t
-            let r = CGRect(x: b.minX, y: b.minY, width: b.width, height: b.height).insetBy(dx: -3, dy: -3)
-            ctx.addPath(CGPath(rect: r, transform: &bt))
-            ctx.setStrokeColor(NSColor.controlAccentColor.cgColor)
-            ctx.setLineWidth(1.5)
-            ctx.setLineDash(phase: 0, lengths: [5, 3])
-            ctx.strokePath()
-            ctx.restoreGState()
-        }
 
         // キャンバス枠
         ctx.saveGState()

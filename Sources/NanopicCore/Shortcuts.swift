@@ -41,6 +41,18 @@ public struct ShortcutMap: Codable, Equatable, Sendable {
         self.bindings = bindings
     }
 
+    private enum CodingKeys: String, CodingKey { case bindings }
+
+    /// 読めない割り当て（なくしたツール。1.5.0 のオブジェクト選択など）は飛ばす。全部を既定に戻さないように
+    public init(from decoder: Decoder) throws {
+        struct Lossy: Decodable {
+            let value: ShortcutBinding?
+            init(from decoder: Decoder) throws { value = try? ShortcutBinding(from: decoder) }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bindings = try c.decode([Lossy].self, forKey: .bindings).compactMap(\.value)
+    }
+
     /// ツール以外の機能に使っている単キー（割り当て不可）
     public static let reserved: Set<KeyChord> = [
         KeyChord("x"), KeyChord("["), KeyChord("]"), KeyChord("r", shift: true), KeyChord(" "),
@@ -62,8 +74,6 @@ public struct ShortcutMap: Codable, Equatable, Sendable {
         .init(KeyChord("h"), .tool(.hand)),
         .init(KeyChord("z"), .tool(.zoom)),
         .init(KeyChord("t"), .tool(.text)),
-        // CLIP STUDIO の操作ツールと同じ O
-        .init(KeyChord("o"), .tool(.object)),
     ])
 
     public func target(for chord: KeyChord) -> ShortcutTarget? {

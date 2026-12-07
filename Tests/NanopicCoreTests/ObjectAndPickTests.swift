@@ -1,7 +1,7 @@
 import XCTest
 @testable import NanopicCore
 
-/// ⌘⇧+クリックのレイヤー選択、オブジェクト選択での文字レイヤーの移動、ブラシの見本
+/// ⌘⇧+クリックのレイヤー選択、ショートカットの読み込み、ブラシの見本
 final class ObjectAndPickTests: XCTestCase {
     func testLayerAtPixel() throws {
         let ed = Editor(width: 100, height: 100)
@@ -25,23 +25,17 @@ final class ObjectAndPickTests: XCTestCase {
         XCTAssertNil(ed.layer(atPixel: CGPoint(x: -5, y: 10)))
     }
 
-    /// ドラッグで動かしても文字のまま。動かし終えるまでを取り消し 1 回分にする
-    func testObjectMove() throws {
-        let ed = Editor(width: 200, height: 100)
-        let id = try XCTUnwrap(ed.addTextLayer(TextContent(string: "文字", settings: TextSettings(size: 20),
-                                                            color: SIMD3(0, 0, 0), origin: CGPoint(x: 10, y: 10))))
-        XCTAssertTrue(ed.beginObjectMove(id))
-        ed.moveObject(by: CGPoint(x: 5, y: 2))
-        ed.moveObject(by: CGPoint(x: 30, y: 20.4))
-        ed.endObjectMove()
-        XCTAssertEqual(ed.doc.node(id)?.text?.origin, CGPoint(x: 40, y: 30))
-        ed.undo()
-        XCTAssertEqual(ed.doc.node(id)?.text?.origin, CGPoint(x: 10, y: 10), "ドラッグ 1 回が取り消し 1 回")
-        ed.nudgeText(id, by: CGPoint(x: 1, y: 0))
-        ed.nudgeText(id, by: CGPoint(x: 1, y: 0))
-        XCTAssertEqual(ed.doc.node(id)?.text?.x, 12)
-        ed.undo()
-        XCTAssertEqual(ed.doc.node(id)?.text?.x, 10, "続けて押した矢印は取り消し 1 回")
+    /// なくしたツール（1.5.0 のオブジェクト選択 "object"）の割り当てが残っていても、ほかの割り当ては読める
+    func testShortcutsSkipRemovedTools() throws {
+        // 保存してある形をそのまま作り、片方のツール名を今はないものに書き換える
+        let saved = ShortcutMap(bindings: [.init(KeyChord("b"), .tool(.brush)), .init(KeyChord("o"), .tool(.zoom))])
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(saved), encoding: .utf8))
+            .replacingOccurrences(of: "\"zoom\"", with: "\"object\"")
+        XCTAssertTrue(json.contains("object"))
+        let m = try JSONDecoder().decode(ShortcutMap.self, from: Data(json.utf8))
+        XCTAssertEqual(m.bindings.count, 1)
+        XCTAssertEqual(m.target(for: KeyChord("b")), .tool(.brush))
+        XCTAssertNil(m.target(for: KeyChord("o")))
     }
 
     func testBrushPreview() throws {
