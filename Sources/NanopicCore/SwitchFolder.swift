@@ -1,8 +1,9 @@
 import Foundation
 
 /// スイッチフォルダー: 子のうち常に 1 つだけを表示するフォルダー（表情の差分、口パク、コマ送りなど）。
-/// どの子を出しているかは子の表示状態そのもので持つので、PSD にはふつうのフォルダーとして保存でき、
-/// スイッチである印だけをサイドカーに持つ。
+/// どの子を出しているかは子の表示状態そのもので持つので、PSD にはふつうのフォルダーとして保存できる。
+/// スイッチである印は PSD のフォルダーに独自のブロック（switchFolderKey）で持つ。
+/// 1.x の版でも読めるよう、サイドカーの switchFolders にも当面は書く（2.0 でやめる）。読むときは両方を合わせる。
 extension Editor {
     /// id の親がスイッチフォルダーか
     public func isInSwitch(_ id: UUID) -> Bool {
@@ -112,7 +113,8 @@ extension Editor {
         sidecar.publish = doc.publish
     }
 
-    /// 開いたときに呼ぶ: サイドカーの印をドキュメントに反映する
+    /// 開いたときに呼ぶ: サイドカーの印をドキュメントに反映する。
+    /// スイッチの印は PSD から読んだものに、サイドカー（1.x で保存したもの、ほかのアプリで PSD のブロックが消えたもの）を足す
     func applySidecar() {
         for id in sidecar.switchFolders {
             guard let n = doc.node(psdID: id), n.isFolder else { continue }

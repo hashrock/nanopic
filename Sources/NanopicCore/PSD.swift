@@ -147,6 +147,7 @@ public enum PSD {
                 rec.blendKey = n.blendMode == .passThrough ? "norm" : n.blendMode.psdKey
                 applyCommon(n, &rec)
                 rec.flags |= 0x18
+                rec.isSwitch = n.isSwitch
                 rec.channels = emptyChannels()
                 out.append(rec)
             case .raster:
@@ -245,6 +246,11 @@ public enum PSD {
                 var s = PSDByteWriter()
                 s.u32(id)
                 w.infoBlock("lyid", s.b)
+            }
+            if rec.isSwitch {
+                var s = PSDByteWriter()
+                s.u32(1)
+                w.infoBlock(switchFolderKey, s.b)
             }
             w.patch(extraStart, wide: false)
         }
@@ -500,6 +506,10 @@ private struct PSDPlanes {
     }
 }
 
+/// スイッチフォルダーの印（Nanopic 独自の追加レイヤー情報）。フォルダーの開始のレコードに付け、中身は u32 の 1。
+/// ほかのアプリは知らないキーを読み飛ばすので、ふつうのフォルダーに見える。ほかのアプリで保存し直すと消えることがある
+let switchFolderKey = "nSwt"
+
 private struct PSDOutRecord {
     var name: String
     var rect = IntRect.zero
@@ -511,6 +521,7 @@ private struct PSDOutRecord {
     var sectionBlend: String?
     var protection: UInt32?
     var layerID: UInt32?
+    var isSwitch = false
     var channels: [(Int16, [UInt8])] = []
 
     init(name: String) { self.name = name }
@@ -615,6 +626,7 @@ private struct PSDInRecord {
     var sectionBlend: String?
     var protection: UInt32?
     var layerID: UInt32?
+    var isSwitch = false
     var fillOpacity: UInt8?
     var maskRect = IntRect.zero
     var maskDefault: UInt8 = 0
@@ -914,6 +926,8 @@ private struct PSDReader {
                     if len >= 4 { rec.protection = try u32() }
                 case "lyid":
                     if len >= 4 { rec.layerID = try u32() }
+                case switchFolderKey:
+                    if len >= 4 { rec.isSwitch = try u32() != 0 }
                 case "iOpa":
                     if len >= 1 { rec.fillOpacity = try u8() }
                 default:
@@ -1081,6 +1095,7 @@ private struct PSDReader {
                 node = LayerNode(name: rec.unicodeName ?? rec.name, kind: .folder)
                 node.children = stack.count > 1 ? stack.removeLast() : []
                 node.expanded = st == 1
+                node.isSwitch = rec.isSwitch
                 let key = rec.sectionBlend ?? rec.blendKey
                 node.blendMode = BlendMode(psdKey: key) ?? .passThrough
             } else {
