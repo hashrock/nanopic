@@ -493,6 +493,11 @@ struct LayerPanel: View {
                 editor.duplicateSelectedLayers()
             } label: { Label("複製", systemImage: "plus.square.on.square") }
             Button { editor.setActiveLayer(node.id); editor.mergeDown() } label: { Label("下のレイヤーに結合", systemImage: "arrow.down.to.line") }
+            if !node.isFolder {
+                Button { editor.setLayerGrayscale(node.id, !node.grayscale) } label: {
+                    Label(node.grayscale ? L("カラーのレイヤーに戻す") : L("グレーのレイヤーにする"), systemImage: "circle.lefthalf.filled")
+                }
+            }
             Button {
                 target(node.id)
                 editor.groupSelectedLayers()

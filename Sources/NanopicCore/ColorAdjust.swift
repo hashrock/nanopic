@@ -128,7 +128,7 @@ extension Editor {
         doc.modify(layer.id) { l in
             let keys = l.tiles.keys.filter { !$0.rect.intersection(rect).isEmpty }
             for key in keys {
-                LumaToAlpha.apply(tile: l.tiles.mutableTile(key, gen: g).data, key: key, selection: sel)
+                LumaToAlpha.apply(tile: l.tiles.mutableTile(key, gen: g).pixels, key: key, selection: sel)
             }
             l.tiles.pruneTransparent(keys)
         }

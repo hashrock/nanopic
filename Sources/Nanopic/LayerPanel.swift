@@ -193,6 +193,8 @@ struct LayerRowModel: Equatable {
     let isSwitch: Bool
     /// 文字レイヤー
     let isText: Bool
+    /// グレーのレイヤー
+    let grayscale: Bool
     /// 親がスイッチフォルダー（目のアイコンをラジオボタン風にする）
     let inSwitch: Bool
     /// タイムラインを出している（「タイムラインに足す」を出す）
@@ -222,6 +224,7 @@ struct LayerRowModel: Equatable {
         isFolder = node.isFolder
         isSwitch = node.isFolder && node.isSwitch
         isText = node.isText
+        grayscale = node.grayscale
         self.inSwitch = inSwitch
         self.timelineOpen = timelineOpen
         self.hasTrack = hasTrack
@@ -243,7 +246,7 @@ struct LayerRowModel: Equatable {
     }
 
     static func == (a: LayerRowModel, b: LayerRowModel) -> Bool {
-        a.id == b.id && a.name == b.name && a.isFolder == b.isFolder && a.isSwitch == b.isSwitch && a.isText == b.isText && a.inSwitch == b.inSwitch && a.timelineOpen == b.timelineOpen && a.hasTrack == b.hasTrack
+        a.id == b.id && a.name == b.name && a.isFolder == b.isFolder && a.isSwitch == b.isSwitch && a.isText == b.isText && a.grayscale == b.grayscale && a.inSwitch == b.inSwitch && a.timelineOpen == b.timelineOpen && a.hasTrack == b.hasTrack
             && a.deformers == b.deformers && a.rigLink == b.rigLink
             && a.expanded == b.expanded
             && a.visible == b.visible && a.clipping == b.clipping && a.lockAlpha == b.lockAlpha
@@ -367,6 +370,7 @@ struct LayerRowView: View, Equatable {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
                         Text("\(Int((m.opacity * 100).rounded()))% \(m.blendMode.displayName)")
+                        if m.grayscale { Image(systemName: "circle.lefthalf.filled").help("グレーのレイヤー（白黒の濃淡だけ。メモリが少なくて済む）") }
                         if m.lockAlpha { Image(systemName: "checkerboard.rectangle") }
                         if m.locked { Image(systemName: "lock.fill") }
                         if m.isReference { Image(systemName: "scope") }
@@ -434,6 +438,9 @@ struct LayerRowView: View, Equatable {
             Button("下のレイヤーに結合") { editor.setActiveLayer(m.id); editor.mergeDown() }
             if m.isText {
                 Button("文字をラスタライズ") { editor.rasterizeText(m.id) }
+            }
+            if !m.isFolder {
+                Button(m.grayscale ? L("カラーのレイヤーに戻す") : L("グレーのレイヤーにする")) { editor.setLayerGrayscale(m.id, !m.grayscale) }
             }
             Button("フォルダーを作成して挿入") { targetThis(); editor.groupSelectedLayers() }
             if m.isFolder {

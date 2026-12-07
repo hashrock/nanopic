@@ -79,7 +79,7 @@ final class PSDTests: XCTestCase {
         for y in 0..<kTileSize {
             for x in 0..<kTileSize where x > 30 {
                 let o = (y * kTileSize + x) * 4
-                t.data[o] = 60; t.data[o + 1] = 30; t.data[o + 2] = 90; t.data[o + 3] = 90
+                t.pixels[o] = 60; t.pixels[o + 1] = 30; t.pixels[o + 2] = 90; t.pixels[o + 3] = 90
             }
         }
 

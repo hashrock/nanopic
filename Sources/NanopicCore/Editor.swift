@@ -373,9 +373,28 @@ public final class Editor {
         doc.modify(layerID) {
             $0.contentVersion = v
             if !keepsText { $0.text = nil }
+            // 書き終えたタイルを詰める（グレーのレイヤーは白黒の濃淡にしてから）
+            let keys = rect.tileKeys
+            if $0.grayscale { $0.tiles.grayscale(keys) } else { $0.tiles.compact(keys) }
         }
         revision += 1
         markDirty(rect)
+    }
+
+    /// 描く色（グレーのレイヤーでは白黒の濃淡）
+    var paintColor: SIMD3<Float> {
+        guard let id = strokeLayerID ?? doc.activeLayerID, doc.node(id)?.grayscale == true else { return mainColor }
+        let l = 0.299 * mainColor.x + 0.587 * mainColor.y + 0.114 * mainColor.z
+        return SIMD3(repeating: l)
+    }
+
+    /// レイヤーをグレーにする・やめる。グレーにするときは色を白黒の濃淡に変える（取り消せる）
+    public func setLayerGrayscale(_ id: UUID, _ on: Bool) {
+        guard let layer = doc.node(id), !layer.isFolder, layer.grayscale != on else { return }
+        commitTransform()
+        checkpoint(on ? L("レイヤーをグレーにする") : L("レイヤーをカラーにする"))
+        doc.modify(id) { $0.grayscale = on }
+        if on { contentChanged(id, rect: doc.bounds, keepsText: true) } else { revision += 1 }
     }
 
     /// 表示用の合成オプション（ストローク中・変形中のプレビューを含む）
@@ -499,7 +518,7 @@ public final class Editor {
     public func strokePreview(predicted: [StrokeInput]) -> StrokePreview? {
         guard let e = engine, let b = strokeBrush, b.kind == .brush, mixBuffer == nil, strokeMode == .normal,
               b.hardness >= 0.5, let p = e.previewPoints(predicted: predicted), p.points.count >= 2 else { return nil }
-        return StrokePreview(points: p.points.map { CGPoint(x: $0.0, y: $0.1) }, radius: p.radius, alpha: p.alpha, color: mainColor)
+        return StrokePreview(points: p.points.map { CGPoint(x: $0.0, y: $0.1) }, radius: p.radius, alpha: p.alpha, color: paintColor)
     }
 
     public func endStroke() {
@@ -519,7 +538,7 @@ public final class Editor {
                 for key in keys {
                     if layer.tiles[key] == nil && mode != .normal { continue }
                     let t = layer.tiles.mutableTile(key, gen: g)
-                    _ = buf.apply(key: key, src: t.data, out: t.data, mode: mode, selection: sel)
+                    _ = buf.apply(key: key, src: t.pixels, out: t.pixels, mode: mode, selection: sel)
                 }
                 // 色混ぜは透明を引きずって消すこともある
                 if mode == .erase || isMix { layer.tiles.pruneTransparent(keys) }
@@ -538,13 +557,13 @@ public final class Editor {
         guard let brush = strokeBrush, let tip = strokeTip else { return }
         strokeDabCount += 1
         if let mix = mixBuffer {
-            let r = mix.render(dab, brush: brush, brushColor: mainColor, tip: tip)
+            let r = mix.render(dab, brush: brush, brushColor: paintColor, tip: tip)
             markDirty(r)
             return
         }
         guard let buf = strokeBuffer else { return }
         var d = dab
-        d.color = mainColor
+        d.color = paintColor
         let r = buf.render(d, tip: tip, hardness: brush.hardness, roundness: brush.roundness, flow: brush.flow)
         markDirty(r)
     }
@@ -669,7 +688,7 @@ public final class Editor {
                             var a = Float(item.alpha(x, y)) / 255
                             if let sel { a *= Float(sel.value(x, y)) / 255 }
                             if a <= 0 { continue }
-                            let o = t.data + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
+                            let o = t.pixels + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
                             if erase {
                                 for c in 0..<4 { o[c] = Compositor.toByte(Float(o[c]) / 255 * (1 - a)) }
                                 continue
@@ -775,7 +794,7 @@ public final class Editor {
                     for x in tr.minX..<tr.maxX {
                         let m = Int(sel.value(x, y))
                         if m == 0 { continue }
-                        let o = t.data + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
+                        let o = t.pixels + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
                         for c in 0..<4 { o[c] = UInt8((Int(o[c]) * (255 - m) + 127) / 255) }
                     }
                 }
@@ -899,7 +918,7 @@ public final class Editor {
             doc.modify(layer.id) { l in
                 for key in Array(l.tiles.keys) where !key.rect.intersection(rect).isEmpty {
                     let t = l.tiles.mutableTile(key, gen: g)
-                    adj.apply(tile: t.data, out: t.data, key: key, selection: sel)
+                    adj.apply(tile: t.pixels, out: t.pixels, key: key, selection: sel)
                 }
             }
             contentChanged(layer.id, rect: rect)

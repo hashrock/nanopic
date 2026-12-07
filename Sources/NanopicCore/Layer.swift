@@ -122,6 +122,8 @@ public struct LayerNode: Identifiable {
     public var isSwitch = false
     /// 文字レイヤーの中身（画素のレイヤーのときだけ）。あれば画素はこれから作り直したもの。画素に手を入れると nil になる
     public var text: TextContent?
+    /// グレーのレイヤー（漫画の原稿向け）。描いた色は白黒の濃淡になり、画素は 1/2〜1/4 の大きさで持つ
+    public var grayscale = false
 
     public init(id: UUID = UUID(), name: String, kind: LayerKind = .raster) {
         self.id = id

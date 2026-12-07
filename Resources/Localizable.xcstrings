@@ -5666,6 +5666,56 @@
           }
         }
       }
+    },
+    "レイヤーをグレーにする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Layer Grayscale"
+          }
+        }
+      }
+    },
+    "レイヤーをカラーにする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Layer Color"
+          }
+        }
+      }
+    },
+    "カラーのレイヤーに戻す" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Color Layer"
+          }
+        }
+      }
+    },
+    "グレーのレイヤーにする" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make Grayscale Layer"
+          }
+        }
+      }
+    },
+    "グレーのレイヤー（白黒の濃淡だけ。メモリが少なくて済む）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grayscale layer (shades of gray only; uses less memory)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

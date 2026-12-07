@@ -20,7 +20,7 @@ extension Editor {
                     let m = mask[(y - bounds.minY) * w + (x - bounds.minX)]
                     if m == 0 { continue }
                     let a = Float(m) / 255
-                    let o = t.data + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
+                    let o = t.pixels + ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
                     o[0] = Compositor.toByte(c.x * a); o[1] = Compositor.toByte(c.y * a)
                     o[2] = Compositor.toByte(c.z * a); o[3] = m
                 }

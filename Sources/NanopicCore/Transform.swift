@@ -89,11 +89,14 @@ public final class FloatingTransform: @unchecked Sendable {
     private static func lift(_ layer: LayerNode, bounds: IntRect, selection: SelectionMask?) -> Piece {
         var px = [UInt8](repeating: 0, count: bounds.width * bounds.height * 4)
         var base = layer.tiles
+        let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: kTilePixelCount * 4)
+        defer { scratch.deallocate() }
         px.withUnsafeMutableBufferPointer { p in
             for key in bounds.tileKeys {
                 guard let t = layer.tiles[key] else { continue }
                 let tr = key.rect.intersection(bounds)
                 let nt = selection != nil ? Tile(copying: t, gen: -1) : nil
+                let src = t.rgba(scratch)
                 for y in tr.minY..<tr.maxY {
                     for x in tr.minX..<tr.maxX {
                         let so = ((y - key.y * kTileSize) * kTileSize + (x - key.x * kTileSize)) * 4
@@ -101,9 +104,9 @@ public final class FloatingTransform: @unchecked Sendable {
                         let m: Int = selection.map { Int($0.value(x, y)) } ?? 255
                         if m == 0 { continue }
                         for c in 0..<4 {
-                            let v = Int(t.data[so + c])
+                            let v = Int(src[so + c])
                             p[dO + c] = UInt8((v * m + 127) / 255)
-                            if let nt { nt.data[so + c] = UInt8((v * (255 - m) + 127) / 255) }
+                            if let nt { nt.pixels[so + c] = UInt8((v * (255 - m) + 127) / 255) }
                         }
                     }
                 }
@@ -137,7 +140,7 @@ public final class FloatingTransform: @unchecked Sendable {
         guard let piece = piece(id) else { return false }
         let base = piece.baseTiles[key]
         if let base {
-            out.update(from: base.data, count: kTilePixelCount * 4)
+            base.expand(into: out)
         } else {
             out.initialize(repeating: 0, count: kTilePixelCount * 4)
         }
@@ -195,8 +198,8 @@ public final class FloatingTransform: @unchecked Sendable {
         let full = IntRect(x: 0, y: 0, width: docWidth, height: docHeight)
         for key in destBounds.intersection(full).tileKeys {
             let t = Tile(gen: gen)
-            if renderTile(layerID: id, key: key, out: t.data), !t.isTransparent {
-                map.set(key, t)
+            if renderTile(layerID: id, key: key, out: t.pixels), !t.isTransparent {
+                map.set(key, t.packed() ?? t)
             } else {
                 map.set(key, nil)
             }

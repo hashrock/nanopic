@@ -124,9 +124,12 @@ public enum Compositor {
         compositeList(layers, key: key, ctx: ctx, acc: acc, inReference: false)
     }
 
-    /// 指定矩形を合成して RGBA8 premultiplied でバッファに書き込む
+    /// 指定矩形を合成して RGBA8 premultiplied でバッファに書き込む。
+    /// バッファの左上はキャンバスの bufferOrigin（ふつうは原点。表示の一部だけを合成するときはその片の左上）
     public static func composite(_ doc: DocumentState, rect: IntRect, options: CompositeOptions = CompositeOptions(),
-                                 into buffer: UnsafeMutablePointer<UInt8>, bufferWidth: Int) {
+                                 into buffer: UnsafeMutablePointer<UInt8>, bufferWidth: Int,
+                                 bufferOrigin: (x: Int, y: Int) = (0, 0)) {
+        let ox = bufferOrigin.x, oy = bufferOrigin.y
         let r = rect.intersection(doc.bounds)
         if r.isEmpty { return }
         let keys = r.tileKeys
@@ -143,10 +146,10 @@ public enum Compositor {
             let out = UnsafeMutablePointer<UInt8>(bitPattern: bufAddr)!
             for y in tr.minY..<tr.maxY {
                 let srcRow = acc + (y - key.y * kTileSize) * kTileSize
-                let dstRow = out + (y * bufferWidth) * 4
+                let dstRow = out + ((y - oy) * bufferWidth) * 4
                 for x in tr.minX..<tr.maxX {
                     let v = srcRow[x - key.x * kTileSize]
-                    let o = x * 4
+                    let o = (x - ox) * 4
                     dstRow[o] = toByte(v.x)
                     dstRow[o + 1] = toByte(v.y)
                     dstRow[o + 2] = toByte(v.z)
@@ -171,16 +174,27 @@ public enum Compositor {
 
     // MARK: 内部
 
+    /// ラスターのレイヤーのタイルを Float にする（ストローク・変形のプレビューは置き換えたもの）。空なら false
     private static func rasterSource(_ node: LayerNode, key: TileKey, ctx: Context,
-                                     scratch: UnsafeMutablePointer<UInt8>) -> UnsafePointer<UInt8>? {
+                                     out: UnsafeMutablePointer<RGBA>) -> Bool {
         let tile = node.tiles[key]
-        if let ov = ctx.options.overrideTiles[node.id] {
-            return ov(key, tile.map { UnsafePointer($0.data) }, scratch) ? UnsafePointer(scratch) : nil
+        var ov = ctx.options.overrideTiles[node.id]
+        if ov == nil, let oid = ctx.options.overrideLayerID, oid == node.id { ov = ctx.options.overrideTile }
+        if let ov {
+            let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: kTilePixelCount * 4 * 2)
+            defer { scratch.deallocate() }
+            let src = tile?.rgba(scratch + kTilePixelCount * 4)
+            guard ov(key, src, scratch) else { return false }
+            let k: Float = 1.0 / 255.0
+            for i in 0..<kTilePixelCount {
+                let p = scratch + i * 4
+                out[i] = RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) * k
+            }
+            return true
         }
-        if let oid = ctx.options.overrideLayerID, oid == node.id, let ov = ctx.options.overrideTile {
-            return ov(key, tile.map { UnsafePointer($0.data) }, scratch) ? UnsafePointer(scratch) : nil
-        }
-        return tile.map { UnsafePointer($0.data) }
+        guard let tile else { return false }
+        tile.toFloat(out)
+        return true
     }
 
     /// ノードの内容をタイル単位の Float バッファとして得る（空なら false）
@@ -189,15 +203,7 @@ public enum Compositor {
         switch node.kind {
         case .raster:
             if ctx.options.referenceOnly && !(inReference || node.isReference) { return false }
-            let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: kTilePixelCount * 4)
-            defer { scratch.deallocate() }
-            guard let src = rasterSource(node, key: key, ctx: ctx, scratch: scratch) else { return false }
-            let k: Float = 1.0 / 255.0
-            for i in 0..<kTilePixelCount {
-                let p = src + i * 4
-                out[i] = RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) * k
-            }
-            return true
+            return rasterSource(node, key: key, ctx: ctx, out: out)
         case .folder:
             out.initialize(repeating: .zero, count: kTilePixelCount)
             compositeList(node.children, key: key, ctx: ctx, acc: out, inReference: inReference || node.isReference)
@@ -296,6 +302,32 @@ public enum Compositor {
                 let b = simd_clamp(blendColor(mode, cb, cs), .zero, SIMD3(repeating: 1))
                 let rgb = (1 - ba) * sa * cs + sa * ba * b + (1 - sa) * SIMD3(d.x, d.y, d.z)
                 acc[i] = RGBA(rgb.x, rgb.y, rgb.z, sa + ba * (1 - sa))
+            }
+        }
+    }
+}
+
+extension Tile {
+    /// premultiplied の Float（0...1）にする。詰めたタイルは広げずに読む
+    func toFloat(_ out: UnsafeMutablePointer<RGBA>) {
+        let k: Float = 1.0 / 255.0
+        switch format {
+        case .solid:
+            let p = pixel(0)
+            out.update(repeating: RGBA(Float(p.0), Float(p.1), Float(p.2), Float(p.3)) * k, count: kTilePixelCount)
+        case .ink:
+            for i in 0..<kTilePixelCount { out[i] = RGBA(0, 0, 0, Float(alpha(i)) * k) }
+        case .gray:
+            for i in 0..<kTilePixelCount {
+                let p = pixel(i)
+                out[i] = RGBA(Float(p.0), Float(p.1), Float(p.2), Float(p.3)) * k
+            }
+        case .rgba:
+            withRGBA { px in
+                for i in 0..<kTilePixelCount {
+                    let p = px + i * 4
+                    out[i] = RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) * k
+                }
             }
         }
     }

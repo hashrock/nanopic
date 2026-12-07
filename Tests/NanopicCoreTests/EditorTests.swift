@@ -564,7 +564,9 @@ final class EditorTests: XCTestCase {
             // 同じレイヤーに青い四角も置く
             let t = l.tiles.mutableTile(key, gen: 0)
             let src = blue.tiles[key]!
-            for i in 0..<(kTilePixelCount * 4) where src.data[i] != 0 { t.data[i] = src.data[i] }
+            src.withRGBA { sp in
+                for i in 0..<(kTilePixelCount * 4) where sp[i] != 0 { t.pixels[i] = sp[i] }
+            }
         }
         doc.layers = [l]
         doc.activeLayerID = l.id

@@ -91,8 +91,8 @@ public final class MixBuffer: StrokeTarget, @unchecked Sendable {
         if let src = layer[key] {
             let k: Float = 1.0 / 255.0
             for i in 0..<kTilePixelCount {
-                let p = src.data + i * 4
-                t[i] = RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) * k
+                let p = src.pixel(i)
+                t[i] = RGBA(Float(p.0), Float(p.1), Float(p.2), Float(p.3)) * k
             }
         } else {
             t.initialize(repeating: .zero, count: kTilePixelCount)
@@ -107,16 +107,16 @@ public final class MixBuffer: StrokeTarget, @unchecked Sendable {
         let i = (cy % kTileSize) * kTileSize + (cx % kTileSize)
         if let t = tiles[key] { return t[i] }
         guard let src = layer[key] else { return .zero }
-        let p = src.data + i * 4
-        return RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) / 255
+        let p = src.pixel(i)
+        return RGBA(Float(p.0), Float(p.1), Float(p.2), Float(p.3)) / 255
     }
 
     /// ストローク開始時のレイヤーの画素（範囲外は端の画素）
     @inline(__always) private func originalPixel(_ x: Int, _ y: Int) -> RGBA {
         let cx = min(max(x, 0), width - 1), cy = min(max(y, 0), height - 1)
         guard let src = layer[TileKey(x: cx / kTileSize, y: cy / kTileSize)] else { return .zero }
-        let p = src.data + ((cy % kTileSize) * kTileSize + (cx % kTileSize)) * 4
-        return RGBA(Float(p[0]), Float(p[1]), Float(p[2]), Float(p[3])) / 255
+        let p = src.pixel((cy % kTileSize) * kTileSize + (cx % kTileSize))
+        return RGBA(Float(p.0), Float(p.1), Float(p.2), Float(p.3)) / 255
     }
 
     /// 作業コピーのバイリニアサンプル（座標はピクセル単位、ピクセル中心が +0.5）

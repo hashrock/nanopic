@@ -159,6 +159,7 @@ public enum PSD {
                 rec.blendKey = n.blendMode == .passThrough ? "norm" : n.blendMode.psdKey
                 applyCommon(n, &rec)
                 rec.text = n.text
+                rec.grayscale = n.grayscale
                 let r = n.tiles.contentBounds()?.intersection(canvas) ?? .zero
                 if r.isEmpty {
                     rec.channels = emptyChannels()
@@ -256,6 +257,11 @@ public enum PSD {
                 var s = PSDByteWriter()
                 s.u32(1)
                 w.infoBlock(switchFolderKey, s.b)
+            }
+            if rec.grayscale {
+                var s = PSDByteWriter()
+                s.u32(1)
+                w.infoBlock(grayscaleLayerKey, s.b)
             }
             if let t = rec.text {
                 // Photoshop の文字（TySh）は横書きだけ書く（縦書きは Photoshop で確かめられるまで書かない。docs/text-layers.md）
@@ -377,12 +383,15 @@ public enum PSD {
         out.g.withUnsafeMutableBufferPointer { gp in
         out.b.withUnsafeMutableBufferPointer { bp in
         out.a.withUnsafeMutableBufferPointer { ap in
+            let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: kTilePixelCount * 4)
+            defer { scratch.deallocate() }
             for key in rect.tileKeys {
                 guard let t = tiles[key] else { continue }
                 let tr = key.rect.intersection(rect)
                 if tr.isEmpty { continue }
+                let px = t.rgba(scratch)
                 for y in tr.minY..<tr.maxY {
-                    let src = t.data + ((y - key.y * kTileSize) * kTileSize + (tr.minX - key.x * kTileSize)) * 4
+                    let src = px + ((y - key.y * kTileSize) * kTileSize + (tr.minX - key.x * kTileSize)) * 4
                     let o = (y - rect.minY) * w + (tr.minX - rect.minX)
                     unpremultiplyRow(src, count: tr.width, r: rp.baseAddress! + o, g: gp.baseAddress! + o,
                                      b: bp.baseAddress! + o, a: ap.baseAddress! + o)
@@ -529,6 +538,9 @@ let switchFolderKey = "nSwt"
 /// 画素はいつも一緒に書くので、知らないアプリでもただの画素のレイヤーとして正しく見える
 let textLayerKey = "nTxt"
 
+/// グレーのレイヤーの印（Nanopic 独自の追加レイヤー情報）。中身は u32 の 1。画素はふつうに書くので、ほかのアプリでもそのまま見える
+let grayscaleLayerKey = "nGry"
+
 struct TextBlock: Codable {
     var version: Int
     var text: TextContent
@@ -553,6 +565,7 @@ private struct PSDOutRecord {
     var layerID: UInt32?
     var isSwitch = false
     var text: TextContent?
+    var grayscale = false
     var channels: [(Int16, [UInt8])] = []
 
     init(name: String) { self.name = name }
@@ -659,6 +672,7 @@ private struct PSDInRecord {
     var layerID: UInt32?
     var isSwitch = false
     var text: TextContent?
+    var grayscale = false
     var fillOpacity: UInt8?
     var maskRect = IntRect.zero
     var maskDefault: UInt8 = 0
@@ -960,6 +974,8 @@ private struct PSDReader {
                     if len >= 4 { rec.layerID = try u32() }
                 case switchFolderKey:
                     if len >= 4 { rec.isSwitch = try u32() != 0 }
+                case grayscaleLayerKey:
+                    if len >= 4 { rec.grayscale = try u32() != 0 }
                 case textLayerKey:
                     // 新しい版の書式や壊れた中身は読み飛ばす（画素のレイヤーとして開く）
                     if len >= 4 {
@@ -1146,6 +1162,7 @@ private struct PSDReader {
                 node.blendMode = bm
                 node.tiles = PSDReader.layerTiles(rec, canvas: canvas)
                 node.text = rec.text
+                node.grayscale = rec.grayscale
             }
             var op = Float(rec.opacity) / 255
             if node.kind == .raster, let f = rec.fillOpacity { op *= Float(f) / 255 }
@@ -1232,7 +1249,7 @@ private struct PSDReader {
                     let t: Tile
                     if let existing = tile { t = existing } else { t = Tile(gen: 0); tile = t }
                     let rr = rp.baseAddress! + o, gr = gp.baseAddress! + o, br = bp.baseAddress! + o
-                    let d = t.data + ((y - key.y * kTileSize) * kTileSize + (tr.minX - key.x * kTileSize)) * 4
+                    let d = t.pixels + ((y - key.y * kTileSize) * kTileSize + (tr.minX - key.x * kTileSize)) * 4
                     for x in 0..<tr.width {
                         let al = Int(ar[x])
                         let q = d + x * 4
@@ -1250,7 +1267,7 @@ private struct PSDReader {
                         }
                     }
                 }
-                if let t = tile { map.set(key, t) }
+                if let t = tile { map.set(key, t.packed() ?? t) }
             }
         }}}}
         return map
