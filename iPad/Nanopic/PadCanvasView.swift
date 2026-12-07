@@ -142,6 +142,9 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         addGestureRecognizer(threeFingerTap)
         twoFingerTap.require(toFail: threeFingerTap)
 
+        twoFingerTap.delegate = self
+        threeFingerTap.delegate = self
+        textTap.delegate = self
         textTap.allowedTouchTypes = direct
         textTap.cancelsTouchesInView = false
         textTap.addTarget(self, action: #selector(handleTextTap(_:)))
@@ -656,13 +659,14 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         return nav.contains(g) && nav.contains(other)
     }
 
+    /// 文字の入力欄・縦書きのパネル・バーの上の指は、キャンバスの操作（表示の移動・確定のタップなど）に渡さない。
+    /// 渡すと、バーのボタンが指では押せなくなる（Apple Pencil はこれらの操作の対象外なので押せていた）
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let e = textEntry, let v = touch.view else { return true }
+        return !(v.isDescendant(of: e.bar) || v.isDescendant(of: e.dialog) || v.isDescendant(of: e.field))
+    }
+
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        // 文字の入力欄・縦書きのパネル・バーの上のタップは、それぞれに任せる（キャンバスのタップとして確定しない）
-        if g === textTap, let e = textEntry {
-            for v in [e.field, e.dialog, e.bar] where !v.isHidden && v.superview != nil {
-                if v.bounds.contains(g.location(in: v)) { return false }
-            }
-        }
         // Apple Pencil で描いている間も指で表示は動かせる。指で描いている途中に 2 本目が来たら表示の操作に切り替える
         return true
     }
