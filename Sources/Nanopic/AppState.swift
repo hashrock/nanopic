@@ -449,18 +449,17 @@ final class AppState {
         }
     }
 
-    /// PSD で保存する（警告は出さない）。1 ページだけの作品なら、素の PSD の書類に戻る
+    /// PSD で保存する（警告は出さない）。作品は断る（作品から一枚絵へは戻さない。素の PSD は「PSD として書き出し」で作る）。
+    /// 1.x のサイドカー付き PSD を開いた作品の保存先は元の PSD なので、ここで断らないと元の PSD とサイドカーを書き換えてしまう
     func writePSD(to url: URL) throws {
-        if let book = activeDocument.book, book.pageIDs.count > 1 {
-            throw NSError(domain: "Nanopic", code: 2, userInfo: [NSLocalizedDescriptionKey: L("ページが複数ある作品は PSD に保存できません")])
+        if activeDocument.book != nil {
+            throw NSError(domain: "Nanopic", code: 2, userInfo: [NSLocalizedDescriptionKey: L("作品は PSD に保存できません。PSD として書き出しを使ってください")])
         }
         editor.commitTransform()
         editor.prepareForSave()
         let data = try PSD.write(editor.doc)
         try data.write(to: url, options: .atomic)
         try editor.sidecar.write(for: url)
-        editor.workPageID = nil
-        activeDocument.book = nil
         editor.markSaved(url: url)
         // 別の名前で保存した。同じファイルを開いているほかのタブがあっても、こちらを開いているものとして扱う
         activeDocument.openedFrom = url
@@ -471,7 +470,11 @@ final class AppState {
     func writeWork(to url: URL) throws {
         let book = activeDocument.book ?? WorkBook(editor: editor)
         try book.write(to: url)
-        activeDocument.book = book
+        if activeDocument.book == nil {
+            activeDocument.book = book
+            // 保存で作品になった。makeWork と同じく、タイムラインの開閉を Editor に伝える
+            editor.timelineOpen = timelineOpen
+        }
         activeDocument.openedFrom = url
         noteRecentFile(url)
     }

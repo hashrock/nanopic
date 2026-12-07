@@ -187,7 +187,7 @@ let appToolSchemas = ##"""
     }
   },
   "save_psd": {
-    "description": "保存する。.psd なら PSD、.npic なら作品（パッケージ）。タイムラインかリグがある書類は .npic にしか保存できない。path を省略すると今のファイルに上書きする。",
+    "description": "保存する。.psd なら PSD、.npic なら作品（パッケージ）。作品（make_work した書類・.npic）と、タイムラインかリグがある書類は .npic にしか保存できない（PSD の写しは export_psd）。path を省略すると今のファイルに上書きする。",
     "inputSchema": {
       "properties": {
         "path": {

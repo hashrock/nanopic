@@ -99,11 +99,12 @@ extension AppState {
                 case Work.pathExtension:
                     try fileAccess(url) { try writeWork(to: url) }
                 case "psd":
+                    // 作品は PSD に保存しない（作品から一枚絵へは戻さない。1.x のサイドカー付き PSD を開いた作品なら、元の PSD も守る）
+                    if activeDocument.book != nil {
+                        throw AgentError("作品は PSD に保存できません。作品（.npic）の path を指定するか、export_psd で PSD の写しを書き出してください")
+                    }
                     if editor.needsWork {
                         throw AgentError("タイムラインかリグがあるので PSD には保存できません。作品（.npic）の path を指定してください")
-                    }
-                    if (activeDocument.book?.pageIDs.count ?? 1) > 1 {
-                        throw AgentError("ページが複数あるので PSD には保存できません。作品（.npic）の path を指定してください")
                     }
                     try fileAccess(url) { try writePSD(to: url) }
                 default:
