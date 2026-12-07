@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 @testable import NanopicCore
 
@@ -47,7 +48,8 @@ final class WorkTests: XCTestCase {
         let book = WorkBook(editor: ed)
         try book.write(to: url)
         let id = try XCTUnwrap(ed.workPageID)
-        XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).json", "pages/\(id.uuidString).psd"])
+        XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).json", "pages/\(id.uuidString).psd",
+                                        "thumbs", "thumbs/\(id.uuidString).png"])
         XCTAssertFalse(book.isDirty)
         XCTAssertEqual(ed.fileURL, url)
 
@@ -78,7 +80,7 @@ final class WorkTests: XCTestCase {
         XCTAssertTrue(book.isDirty)
         try book.write(to: url)
         XCTAssertEqual(ed.workPageID, id)
-        XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).psd"])
+        XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).psd", "thumbs", "thumbs/\(id.uuidString).png"])
         XCTAssertEqual(try WorkBook(contentsOf: url).pageIDs, [id])
     }
 
@@ -145,6 +147,25 @@ final class WorkTests: XCTestCase {
         XCTAssertEqual(book3.pageIDs, [a, b])
         XCTAssertEqual(try book3.editor(b).doc.width, 8)
         XCTAssertEqual(try marks(book3), ["p足した", ""])
+    }
+
+    /// サムネイルは保存のときに書き、読み込んでいないページでも一覧に出せる。長辺は 256px
+    func testThumbnails() throws {
+        let book = WorkBook(editor: Editor(width: 1024, height: 512))
+        let b = book.addPage(after: nil, width: 1024, height: 512)
+        XCTAssertNil(book.savedThumbnailURL(b), "保存するまではない")
+        let url = try tempDir().appendingPathComponent("作品.npic")
+        try book.write(to: url)
+        let book2 = try WorkBook(contentsOf: url)
+        XCTAssertNil(book2.loadedEditor(b))
+        let t = try XCTUnwrap(book2.savedThumbnailURL(b))
+        let src = try XCTUnwrap(CGImageSourceCreateWithURL(t as CFURL, nil))
+        let img = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
+        XCTAssertEqual([img.width, img.height], [256, 128])
+        // 読み込まずに保存し直してもサムネイルは残る
+        try book2.editor(book2.pageIDs[0]).addLayer(name: "x")
+        try book2.write(to: url)
+        XCTAssertNotNil(book2.savedThumbnailURL(b))
     }
 
     /// 変更のない保存済みのページは手放せる。変更があれば手放さない

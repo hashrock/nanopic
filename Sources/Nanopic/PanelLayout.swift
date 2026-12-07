@@ -11,12 +11,13 @@ enum PanelSide: String, Codable, CaseIterable, Identifiable {
 
 /// 出し入れと左右の配置を選べるパネル
 enum PanelKind: String, Codable, CaseIterable, Identifiable {
-    case tools, toolOptions, color, palette, layers
+    case tools, pages, toolOptions, color, palette, layers
     var id: Self { self }
 
     var title: String {
         switch self {
         case .tools: L("ツール")
+        case .pages: L("ページ")
         case .toolOptions: L("ツール設定")
         case .color: L("カラー")
         case .palette: L("パレット")
@@ -39,7 +40,7 @@ struct PanelLayout: Codable, Equatable {
     var showsStatusBar = true
 
     static let defaultSides: [PanelKind: PanelSide] = [
-        .tools: .left, .toolOptions: .left, .color: .right, .palette: .right, .layers: .right,
+        .tools: .left, .pages: .left, .toolOptions: .left, .color: .right, .palette: .right, .layers: .right,
     ]
 
     /// 保存した設定にないパネル（あとから足したもの）は、既定の側に出す
@@ -81,7 +82,7 @@ struct SidePanels: View {
     @Bindable var editor: Editor
     let side: PanelSide
 
-    private enum Column: Hashable { case tools, options, stack }
+    private enum Column: Hashable { case tools, pages, options, stack }
 
     private var layout: PanelLayout { state.panelLayout }
     private var drawing: Bool { state.mode == .draw }
@@ -93,6 +94,8 @@ struct SidePanels: View {
     private var columns: [Column] {
         var c: [Column] = []
         if layout.shows(.tools, on: side) { c.append(.tools) }
+        // ページパネルは作品でだけ出す（一枚絵にはページがない）
+        if state.isWork && layout.shows(.pages, on: side) { c.append(.pages) }
         // リグモードのリグパネルは、隠していても出す（リグを組むのに欠かせないので）。置く側は「ツール設定」に従う
         if layout.shows(.toolOptions, on: side) || (!drawing && layout[.toolOptions].side == side) { c.append(.options) }
         if showsColor || showsPalette || showsLayers { c.append(.stack) }
@@ -112,6 +115,10 @@ struct SidePanels: View {
         switch col {
         case .tools:
             ToolBarView(state: state, editor: editor)
+        case .pages:
+            if let book = state.activeDocument.book {
+                PagePanel(state: state, book: book, current: editor.workPageID)
+            }
         case .options:
             Group {
                 if drawing {
@@ -176,7 +183,7 @@ struct LayoutSettingsView: View {
             } header: {
                 Text("パネル")
             } footer: {
-                Text("片側に置いたパネルは、ウィンドウの端から「ツール」「ツール設定」「カラー・パレット・レイヤー」の順に並びます。リグモードでは、ツール設定の場所にリグパネルが出ます（隠していても出ます）。")
+                Text("片側に置いたパネルは、ウィンドウの端から「ツール」「ページ」「ツール設定」「カラー・パレット・レイヤー」の順に並びます。ページは作品にした書類でだけ出ます。リグモードでは、ツール設定の場所にリグパネルが出ます（隠していても出ます）。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

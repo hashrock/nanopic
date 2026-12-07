@@ -19,9 +19,45 @@ extension AppState {
         guard let book = session.book, id != editor.workPageID else { return }
         let next = try book.editor(id)
         let old = editor
+        // 離れるページのサムネイルは、次に一覧に出すとき今の絵で作り直す
+        if let oldID = old.workPageID { pageThumbCache[oldID] = nil }
         detachEditor()
         session.editor = next
         attach(next, from: old)
+    }
+
+    /// ページパネルでページを押した
+    func showPageFromPanel(_ id: UUID) {
+        tryPageAction { try showPage(id) }
+    }
+
+    /// ページのサムネイル。読み込んであるページは合成して縮める（描いている間は 1.5 秒に 1 回まで作り直す）。
+    /// 読み込んでいないページは、作品の中に保存したサムネイルを使う
+    func pageThumbnail(_ id: UUID) -> NSImage? {
+        guard let book = activeDocument.book else { return nil }
+        let cached = pageThumbCache[id]
+        if let e = book.loadedEditor(id) {
+            if let c = cached, c.revision == e.revision { return c.image }
+            if let c = cached, c.revision >= 0, Date().timeIntervalSince(c.time) < 1.5 {
+                // 描いている間は作り直しを間引く。間引いた分は少しあとで描き直させる
+                if !pageThumbRefreshPending {
+                    pageThumbRefreshPending = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                        self?.pageThumbRefreshPending = false
+                        self?.pageThumbTick += 1
+                    }
+                }
+                return c.image
+            }
+            guard let cg = e.pageThumbnail() else { return cached?.image }
+            let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            pageThumbCache[id] = (e.revision, Date(), img)
+            return img
+        }
+        if let c = cached { return c.image }
+        guard let url = book.savedThumbnailURL(id), let img = NSImage(contentsOf: url) else { return nil }
+        pageThumbCache[id] = (-1, Date(), img)
+        return img
     }
 
     /// 前後のページへ

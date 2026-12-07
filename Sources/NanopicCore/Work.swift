@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -10,6 +11,8 @@ import Observation
 ///   pages/
 ///     <id>.psd       ← 1 ページ = 1 PSD。ファイル名はページの ID（並べ替えで改名しない）
 ///     <id>.json      ← そのページのタイムライン・リグ・書き出し設定（なければ置かない）
+///   thumbs/
+///     <id>.png       ← ページ一覧のサムネイル（長辺 256px）。なくても開ける
 /// ```
 ///
 /// パッケージは選んだ書類そのものなので、App Sandbox の中でも iPadOS でも、中身を全部読み書きできる
@@ -22,6 +25,9 @@ public enum Work {
 
     static let manifestName = "book.json"
     static let pagesFolder = "pages"
+    static let thumbsFolder = "thumbs"
+    /// サムネイルの長辺
+    public static let thumbnailSize = 256
 
     /// book.json
     public struct Manifest: Codable, Equatable, Sendable {
@@ -85,6 +91,10 @@ public enum Work {
         work.appendingPathComponent(pagesFolder).appendingPathComponent(id.uuidString).appendingPathExtension(ext)
     }
 
+    static func thumbURL(_ work: URL, _ id: UUID) -> URL {
+        work.appendingPathComponent(thumbsFolder).appendingPathComponent(id.uuidString).appendingPathExtension("png")
+    }
+
     static let encoder: JSONEncoder = {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -131,6 +141,13 @@ public final class WorkBook {
 
     /// 読み込んであるページの Editor
     public func loadedEditor(_ id: UUID) -> Editor? { editors[id] }
+
+    /// 保存してある作品の中のサムネイル（読み込んでいないページの一覧に使う）。なければ nil
+    public func savedThumbnailURL(_ id: UUID) -> URL? {
+        guard let url, onDisk.contains(id) else { return nil }
+        let t = Work.thumbURL(url, id)
+        return FileManager.default.fileExists(atPath: t.path) ? t : nil
+    }
 
     /// ページの Editor。読み込んでいなければ作品から読む
     public func editor(_ id: UUID) throws -> Editor {
@@ -214,6 +231,7 @@ public final class WorkBook {
         defer { try? fm.removeItem(at: tmpParent) }
         let tmp = tmpParent.appendingPathComponent(dest.lastPathComponent)
         try fm.createDirectory(at: tmp.appendingPathComponent(Work.pagesFolder), withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmp.appendingPathComponent(Work.thumbsFolder), withIntermediateDirectories: true)
 
         for id in pageIDs {
             if let e = editors[id], e.isDirty || !onDisk.contains(id) || url == nil {
@@ -224,10 +242,16 @@ public final class WorkBook {
                 if !info.isEmpty {
                     try Work.encoder.encode(info).write(to: Work.pageURL(tmp, id, "json"))
                 }
+                // サムネイルは作れなくても保存は続ける（一覧で作り直す）
+                if let png = e.pageThumbnail().flatMap(ImageUtil.pngData) {
+                    try? png.write(to: Work.thumbURL(tmp, id))
+                }
             } else if let src = url {
                 try fm.copyItem(at: Work.pageURL(src, id, "psd"), to: Work.pageURL(tmp, id, "psd"))
                 let json = Work.pageURL(src, id, "json")
                 if fm.fileExists(atPath: json.path) { try fm.copyItem(at: json, to: Work.pageURL(tmp, id, "json")) }
+                let thumb = Work.thumbURL(src, id)
+                if fm.fileExists(atPath: thumb.path) { try? fm.copyItem(at: thumb, to: Work.thumbURL(tmp, id)) }
             }
         }
         var manifest = Work.Manifest()
@@ -247,6 +271,19 @@ public final class WorkBook {
 }
 
 extension Editor {
+    /// ページ一覧のサムネイル（今見えている状態を合成して縮める。長辺 maxSize）
+    public func pageThumbnail(maxSize: Int = Work.thumbnailSize) -> CGImage? {
+        guard let full = flattenedImage() else { return nil }
+        let scale = min(1, Double(maxSize) / Double(max(doc.width, doc.height)))
+        let w = max(1, Int((Double(doc.width) * scale).rounded())), h = max(1, Int((Double(doc.height) * scale).rounded()))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(full, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
     /// 動き（タイムライン・リグ）を持っていて、作品（.npic）として保存する書類
     public var needsWork: Bool { !doc.timeline.isEmpty || !doc.rig.isEmpty }
 }

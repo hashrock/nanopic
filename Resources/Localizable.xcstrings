@@ -4241,16 +4241,6 @@
         }
       }
     },
-    "片側に置いたパネルは、ウィンドウの端から「ツール」「ツール設定」「カラー・パレット・レイヤー」の順に並びます。リグモードでは、ツール設定の場所にリグパネルが出ます（隠していても出ます）。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panels on the same side are arranged from the window edge inward: Tools, Tool Options, then Color, Palette and Layers. In rig mode, the rig panel appears where Tool Options is placed (even if Tool Options is hidden)."
-          }
-        }
-      }
-    },
     "現在のドキュメントの変更を破棄しますか？" : {
       "localizations" : {
         "en" : {
@@ -5353,6 +5343,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Made into a work. You can now use the timeline, rig and pages. It will be saved as .npic."
+          }
+        }
+      }
+    },
+    "ページを足す" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Page"
+          }
+        }
+      }
+    },
+    "ページを複製" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicate Page"
+          }
+        }
+      }
+    },
+    "削除..." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete..."
+          }
+        }
+      }
+    },
+    "ページ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages"
+          }
+        }
+      }
+    },
+    "片側に置いたパネルは、ウィンドウの端から「ツール」「ページ」「ツール設定」「カラー・パレット・レイヤー」の順に並びます。ページは作品にした書類でだけ出ます。リグモードでは、ツール設定の場所にリグパネルが出ます（隠していても出ます）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panels on the same side are arranged from the window edge inward: Tools, Pages, Tool Options, then Color, Palette and Layers. Pages appear only for documents made into a work. In rig mode, the rig panel appears where Tool Options is placed (even if Tool Options is hidden)."
           }
         }
       }

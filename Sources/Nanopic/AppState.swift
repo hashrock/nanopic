@@ -86,6 +86,11 @@ final class AppState {
         return s
     }()
     @ObservationIgnored var thumbCache: [UUID: (version: Int, image: NSImage)] = [:]
+    /// ページのサムネイル（ページの ID ごと。revision が -1 なら作品のファイルから読んだもの）
+    @ObservationIgnored var pageThumbCache: [UUID: (revision: Int, time: Date, image: NSImage)] = [:]
+    /// 間引いて古いサムネイルを返したあと、作り直すために上げる（ページパネルが読む）
+    var pageThumbTick = 0
+    @ObservationIgnored var pageThumbRefreshPending = false
     /// ブラシ・消しゴム・パレットを iCloud で Mac と iPad の間で同期する
     var syncEnabled = false
     /// 最近開いたファイル（ファイル ＞ 最近使った項目を開く）。この Mac の中だけに持ち、iCloud では同期しない
