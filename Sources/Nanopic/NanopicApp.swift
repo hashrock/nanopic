@@ -466,6 +466,15 @@ struct AppCommands: Commands {
                     .keyboardShortcut("t", modifiers: [.command, .option])
                 Toggle("タイムラインを表示", isOn: Binding(get: { state.showsTimelineInDraw }, set: { state.showsTimelineInDraw = $0 }))
                     .keyboardShortcut("l", modifiers: [.command, .option])
+                Divider()
+                Button("前のページ") { state.showAdjacentPage(forward: false) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                    .disabled(state.currentPageIndex == 0)
+                Button("次のページ") { state.showAdjacentPage(forward: true) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                    .disabled(state.currentPageIndex >= state.pageIDs.count - 1)
+                Button("ページを足す") { state.addPage() }
+                Button("ページを複製") { state.duplicatePage() }
             }
             Menu("パネル") {
                 ForEach(PanelKind.allCases) { kind in
