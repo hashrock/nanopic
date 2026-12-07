@@ -15,7 +15,10 @@ import SwiftUI
 @Observable
 final class DocumentSession: Identifiable {
     let id = UUID()
-    let editor: Editor
+    /// 今のページ（作品でなければ書類そのもの）の Editor
+    var editor: Editor
+    /// 作品（.npic、またはページを足した書類）。素の PSD・画像・新しい書類なら nil
+    var book: WorkBook?
     /// 保存していない書類の名前（「無題」「無題 2」や、開いた画像のファイル名）
     var name: String
     /// 開いたファイル（同じファイルをもう一度開こうとしたら、このタブに切り替える）
@@ -31,23 +34,29 @@ final class DocumentSession: Identifiable {
     }
 
     /// タブとウィンドウに出す名前
-    var title: String { editor.fileURL?.lastPathComponent ?? name }
+    var title: String { (book?.url ?? editor.fileURL)?.lastPathComponent ?? name }
+
+    /// 保存していない変更がある（作品ならどれかのページ、またはページの構成）
+    var isDirty: Bool { book?.isDirty ?? editor.isDirty }
+
+    /// 保存先（作品ならパッケージ）
+    var fileURL: URL? { book?.url ?? editor.fileURL }
 
     /// 起動したときの白紙のまま（何も描いていない）
     var isPristinePlaceholder: Bool {
-        isLaunchPlaceholder && !editor.isDirty && !editor.canUndo && !editor.canRedo && editor.fileURL == nil
+        isLaunchPlaceholder && book == nil && !editor.isDirty && !editor.canUndo && !editor.canRedo && editor.fileURL == nil
     }
 }
 
 extension AppState {
     /// 保存していない書類がある
-    var hasUnsavedDocuments: Bool { documents.contains { $0.editor.isDirty } }
+    var hasUnsavedDocuments: Bool { documents.contains { $0.isDirty } }
 
     /// このファイルを開いているタブ
     func document(openedFrom url: URL) -> DocumentSession? {
         let path = url.standardizedFileURL.resolvingSymlinksInPath().path
         return documents.first { s in
-            [s.editor.fileURL, s.openedFrom].contains { $0?.standardizedFileURL.resolvingSymlinksInPath().path == path }
+            [s.fileURL, s.openedFrom].contains { $0?.standardizedFileURL.resolvingSymlinksInPath().path == path }
         }
     }
 
@@ -76,17 +85,28 @@ extension AppState {
     func activate(_ session: DocumentSession) {
         guard session !== activeDocument, documents.contains(where: { $0 === session }) else { return }
         let old = activeDocument
-        // 書類ごとの一時的なもの（補正のプレビュー・書き出し範囲の調整・再生・タイムラインの選択）は閉じる
+        detachEditor()
+        old.viewport = canvasView?.viewport
+        activeDocument = session
+        attach(session.editor, from: old.editor)
+        if let canvas = canvasView {
+            if let v = session.viewport { canvas.viewport = v } else { canvas.fitToWindow() }
+        }
+    }
+
+    /// 画面から今の Editor を外す。書類ごと・ページごとの一時的なもの（補正のプレビュー・書き出し範囲の調整・再生）は閉じる
+    func detachEditor() {
         if adjustmentKind != nil { closeAdjustment(commit: false) }
         if publishDraft != nil { closePublishSettings(commit: false) }
         stopPlayback()
         canvasView?.cancelInteraction()
-        old.editor.commitTransform()
-        old.viewport = canvasView?.viewport
-        old.editor.onNeedsDisplay = nil
+        editor.commitTransform()
+        editor.onNeedsDisplay = nil
+    }
 
-        let editor = session.editor
-        editor.adoptToolState(from: old.editor)
+    /// editor を画面につなぐ（道具の状態は old から引き継ぐ）。activeDocument.editor はもう editor になっていること
+    func attach(_ editor: Editor, from old: Editor) {
+        editor.adoptToolState(from: old)
         editor.timelineOpen = timelineOpen
         if editor.showsDeformation != (mode == .rig) { editor.setShowsDeformation(mode == .rig) }
         timelineSelection = []
@@ -95,11 +115,9 @@ extension AppState {
         selectedDeformer = nil
         rigHover = nil
         thumbCache.removeAll()
-        activeDocument = session
         agent.editor = editor
         if let canvas = canvasView {
             editor.onNeedsDisplay = { [weak canvas] in canvas?.requestDisplay() }
-            if let v = session.viewport { canvas.viewport = v } else { canvas.fitToWindow() }
         }
         editor.markAllDirty()
     }
@@ -133,7 +151,7 @@ extension AppState {
 
     /// 保存していない書類を閉じてよいか聞く。保存しない・保存できたときは true
     func confirmClose(_ session: DocumentSession) -> Bool {
-        guard session.editor.isDirty else { return true }
+        guard session.isDirty else { return true }
         activate(session)
         let alert = NSAlert()
         alert.messageText = L("「\(session.title)」の変更を保存しますか？")
@@ -150,7 +168,7 @@ extension AppState {
 
     /// 終わる前に、保存していない書類を 1 つずつ聞く。どれかでキャンセルしたら false
     func confirmCloseAll() -> Bool {
-        for s in documents where s.editor.isDirty {
+        for s in documents where s.isDirty {
             guard confirmClose(s) else { return false }
         }
         return true
@@ -242,7 +260,7 @@ private struct DocumentTab: View {
                     }
                     .buttonStyle(.borderless)
                     .help("タブを閉じる")
-                } else if document.editor.isDirty {
+                } else if document.isDirty {
                     Circle().frame(width: 6, height: 6).foregroundStyle(.secondary)
                 }
             }
@@ -250,7 +268,7 @@ private struct DocumentTab: View {
             Text(document.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if document.editor.isDirty && canClose && (hovering || isActive) {
+            if document.isDirty && canClose && (hovering || isActive) {
                 Circle().frame(width: 6, height: 6).foregroundStyle(.secondary)
             }
         }
@@ -265,11 +283,11 @@ private struct DocumentTab: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
-        .help(document.editor.fileURL?.path ?? document.title)
+        .help(document.fileURL?.path ?? document.title)
         .contextMenu {
             Button("閉じる", action: close)
                 .disabled(!canClose)
-            if let url = document.editor.fileURL {
+            if let url = document.fileURL {
                 Button("Finder に表示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
         }

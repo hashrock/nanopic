@@ -5296,6 +5296,56 @@
           }
         }
       }
+    },
+    "ページが複数あるので、作品（.npic）として保存します。元のファイルはそのまま残ります" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This document has more than one page, so it will be saved as a work (.npic). The original file stays as it is."
+          }
+        }
+      }
+    },
+    "ページが複数ある作品は PSD に保存できません" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A work with more than one page can't be saved as a PSD"
+          }
+        }
+      }
+    },
+    "%lld ページ目を削除しますか？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete page %lld?"
+          }
+        }
+      }
+    },
+    "ページの削除は取り消せません。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting a page can't be undone."
+          }
+        }
+      }
+    },
+    "ページを開けませんでした: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open the page: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

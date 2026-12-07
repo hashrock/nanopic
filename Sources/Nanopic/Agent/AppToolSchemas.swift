@@ -146,6 +146,38 @@ let appToolSchemas = ##"""
       "type": "object"
     }
   },
+  "pages": {
+    "description": "作品のページを見る・切り替える・足す・消す・並べ替える。ページは 1 から数える。1 枚絵の書類にページを足すと作品になり、保存は .npic になる。ページの削除と並べ替えは undo できない。結果はページ数と今のページ。",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "list（既定）・show（page に切り替える）・add（今のページの次に白紙を足して切り替える）・delete（page を消す）・move（page を to の位置へ）",
+          "enum": [
+            "list",
+            "show",
+            "add",
+            "delete",
+            "move"
+          ],
+          "type": "string"
+        },
+        "duplicate": {
+          "description": "add で、白紙ではなく今のページを複製する",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "対象のページ（1 から）",
+          "type": "integer"
+        },
+        "to": {
+          "description": "move で、動かしたあとの位置（1 から）",
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
   "save_psd": {
     "description": "保存する。.psd なら PSD、.npic なら作品（パッケージ）。タイムラインかリグがある書類は .npic にしか保存できない。path を省略すると今のファイルに上書きする。",
     "inputSchema": {

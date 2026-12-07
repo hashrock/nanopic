@@ -56,8 +56,8 @@ extension AppState {
             tb.tool("list_documents") { [unowned self] _ in
                 let list: [[String: Any]] = documents.map { d in
                     var o: [String: Any] = ["document_id": d.id.uuidString, "title": d.title, "active": d === activeDocument,
-                                            "width": d.editor.doc.width, "height": d.editor.doc.height, "unsaved_changes": d.editor.isDirty]
-                    if let u = d.editor.fileURL { o["path"] = u.path }
+                                            "width": d.editor.doc.width, "height": d.editor.doc.height, "unsaved_changes": d.isDirty]
+                    if let u = d.fileURL { o["path"] = u.path }
                     return o
                 }
                 return [.text(tb.json(["documents": list]))]
@@ -71,7 +71,7 @@ extension AppState {
                 let d = try a.has("document_id") ? document(a) : activeDocument
                 guard documents.count > 1 else { throw AgentError("最後の書類は閉じられません（ウィンドウが閉じてアプリが終わるため）") }
                 let discard = try a.bool("discard_changes") ?? false
-                if d.editor.isDirty && !discard {
+                if d.isDirty && !discard {
                     throw AgentError("保存していない変更があります。ユーザーに確かめてから discard_changes: true で呼ぶか、先に save_psd で保存してください")
                 }
                 removeDocument(d)
@@ -89,7 +89,7 @@ extension AppState {
                 let url: URL
                 if a.has("path") {
                     url = try fileURL(a)
-                } else if let u = editor.fileURL, ["psd", Work.pathExtension].contains(u.pathExtension.lowercased()) {
+                } else if let u = activeDocument.fileURL, ["psd", Work.pathExtension].contains(u.pathExtension.lowercased()) {
                     url = u
                 } else {
                     throw AgentError("まだ保存していないので path を指定してください")
@@ -101,11 +101,41 @@ extension AppState {
                     if editor.needsWork {
                         throw AgentError("タイムラインかリグがあるので PSD には保存できません。作品（.npic）の path を指定してください")
                     }
+                    if (activeDocument.book?.pageIDs.count ?? 1) > 1 {
+                        throw AgentError("ページが複数あるので PSD には保存できません。作品（.npic）の path を指定してください")
+                    }
                     try fileAccess(url) { try writePSD(to: url) }
                 default:
                     throw AgentError("path の拡張子は .psd か .npic にしてください")
                 }
                 return [.text("保存しました: \(url.path)")]
+            },
+            tb.tool("pages") { [unowned self] a in
+                // 操作（どれか 1 つ）: show（page）・add（duplicate）・delete（page）・move（page, to）。なければ一覧だけ
+                let current = pageIDs
+                func page(_ k: String) throws -> UUID {
+                    let n = try a.requireInt(k)
+                    let ids = current
+                    guard ids.indices.contains(n - 1) else { throw AgentError("\(k) は 1〜\(max(ids.count, 1)) で指定してください") }
+                    return ids[n - 1]
+                }
+                switch try a.string("action") {
+                case nil, "list": break
+                case "show": try showPage(page("page"))
+                case "add": try a.bool("duplicate") == true ? duplicatePage() : addPage()
+                case "delete":
+                    guard pageIDs.count > 1 else { throw AgentError("最後の 1 ページは削除できません") }
+                    deletePage(try page("page"), confirm: false)
+                case "move": movePage(try page("page"), to: try a.requireInt("to") - 1)
+                case let other?: throw AgentError("action が分かりません: \(other)")
+                }
+                let ids = pageIDs
+                return [.text(tb.json([
+                    "page_count": max(ids.count, 1),
+                    "current_page": currentPageIndex + 1,
+                    "is_work": activeDocument.book != nil,
+                    "unsaved_changes": activeDocument.isDirty,
+                ]))]
             },
             tb.tool("export_psd") { [unowned self] a in
                 let url = try fileURL(a)

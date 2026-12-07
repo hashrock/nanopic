@@ -31,7 +31,12 @@ final class WorkTests: XCTestCase {
     }
 
     func files(_ url: URL) throws -> [String] {
-        try XCTUnwrap(FileManager.default.subpathsOfDirectory(atPath: url.path)).sorted()
+        try FileManager.default.subpathsOfDirectory(atPath: url.path).sorted()
+    }
+
+    /// 各ページの目印のレイヤー（名前が「p」で始まる）
+    func marks(_ book: WorkBook) throws -> [String] {
+        try book.pageIDs.map { try book.editor($0).doc.layers.map(\.name).first { $0.hasPrefix("p") } ?? "" }
     }
 
     func testRoundTrip() throws {
@@ -39,17 +44,21 @@ final class WorkTests: XCTestCase {
         XCTAssertTrue(ed.needsWork)
         ed.doc.publish = PublishSettings()
         let url = try tempDir().appendingPathComponent("作品.npic")
-        try ed.writeWork(to: url)
+        let book = WorkBook(editor: ed)
+        try book.write(to: url)
         let id = try XCTUnwrap(ed.workPageID)
         XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).json", "pages/\(id.uuidString).psd"])
+        XCTAssertFalse(book.isDirty)
+        XCTAssertEqual(ed.fileURL, url)
 
-        let ed2 = Editor(width: 1, height: 1)
-        ed2.load(work: try Work.read(url), url: url)
+        let book2 = try WorkBook(contentsOf: url)
+        let ed2 = try book2.editor(id)
+        XCTAssertEqual(book2.pageIDs, [id])
         XCTAssertEqual(ed2.workPageID, id)
         XCTAssertEqual(ed2.fileURL, url)
         XCTAssertEqual(ed2.timeline, ed.timeline)
         XCTAssertEqual(ed2.doc.publish, ed.doc.publish)
-        XCTAssertFalse(ed2.isDirty)
+        XCTAssertFalse(book2.isDirty)
         var m2: LayerNode?
         ed2.doc.forEachNode { if $0.name == "口" { m2 = $0 } }
         XCTAssertEqual(m2?.isSwitch, true)
@@ -61,14 +70,93 @@ final class WorkTests: XCTestCase {
     func testOverwriteKeepsPageID() throws {
         let (ed, mouth, _) = animated()
         let url = try tempDir().appendingPathComponent("作品.npic")
-        try ed.writeWork(to: url)
+        let book = WorkBook(editor: ed)
+        try book.write(to: url)
         let id = try XCTUnwrap(ed.workPageID)
         ed.removeTrack(of: mouth)
         XCTAssertFalse(ed.needsWork)
-        try ed.writeWork(to: url)
+        XCTAssertTrue(book.isDirty)
+        try book.write(to: url)
         XCTAssertEqual(ed.workPageID, id)
         XCTAssertEqual(try files(url), ["book.json", "pages", "pages/\(id.uuidString).psd"])
-        XCTAssertEqual(try Work.read(url).pageID, id)
+        XCTAssertEqual(try WorkBook(contentsOf: url).pageIDs, [id])
+    }
+
+    /// ページを足す・複製する・並べ替える・消す。開き直すと順番どおりで、開いたページだけ読み込む
+    func testPages() throws {
+        let ed = Editor(width: 16, height: 8)
+        ed.addLayer(name: "p1")
+        let book = WorkBook(editor: ed)
+        let first = try XCTUnwrap(ed.workPageID)
+        let second = book.addPage(after: first, width: 16, height: 8)
+        try book.editor(second).addLayer(name: "p2")
+        let copy = try book.duplicatePage(first)
+        XCTAssertEqual(book.pageIDs, [first, copy, second])
+        XCTAssertEqual(try marks(book), ["p1", "p1", "p2"])
+        book.movePage(second, to: 0)
+        XCTAssertEqual(book.pageIDs, [second, first, copy])
+        book.deletePage(first)
+        XCTAssertEqual(book.pageIDs, [second, copy])
+        XCTAssertTrue(book.isDirty)
+
+        let url = try tempDir().appendingPathComponent("漫画.npic")
+        try book.write(to: url)
+        XCTAssertFalse(book.isDirty)
+        XCTAssertEqual(try files(url).filter { $0.hasSuffix(".psd") }.count, 2, "消したページは入らない")
+
+        let book2 = try WorkBook(contentsOf: url)
+        XCTAssertEqual(book2.pageIDs, [second, copy])
+        XCTAssertNotNil(book2.loadedEditor(second), "開くと最初のページだけ読み込む")
+        XCTAssertNil(book2.loadedEditor(copy))
+        XCTAssertEqual(try marks(book2), ["p2", "p1"])
+        XCTAssertEqual(try book2.editor(copy).doc.width, 16)
+    }
+
+    /// 最後の 1 ページは消せない
+    func testCannotDeleteLastPage() {
+        let book = WorkBook(editor: Editor(width: 8, height: 8))
+        let id = book.pageIDs[0]
+        book.deletePage(id)
+        XCTAssertEqual(book.pageIDs, [id])
+        XCTAssertFalse(book.structureChanged)
+    }
+
+    /// 読み込んでいないページ・変えていないページは、前の作品のファイルをそのまま使う。別の場所に保存してもページは揃う
+    func testUnchangedPagesAreCopied() throws {
+        let book = WorkBook(editor: Editor(width: 8, height: 8))
+        let b = book.addPage(after: nil, width: 8, height: 8)
+        let dir = try tempDir()
+        let url = dir.appendingPathComponent("作品.npic")
+        try book.write(to: url)
+        let psdB = Work.pageURL(url, b, "psd")
+        let before = try Data(contentsOf: psdB)
+
+        let book2 = try WorkBook(contentsOf: url)
+        let a = book2.pageIDs[0]
+        try book2.editor(a).addLayer(name: "p足した")
+        try book2.write(to: url)
+        XCTAssertNil(book2.loadedEditor(b), "保存のために読み込まない")
+        XCTAssertEqual(try Data(contentsOf: psdB), before)
+
+        let other = dir.appendingPathComponent("別名.npic")
+        try book2.write(to: other)
+        XCTAssertEqual(book2.url, other)
+        let book3 = try WorkBook(contentsOf: other)
+        XCTAssertEqual(book3.pageIDs, [a, b])
+        XCTAssertEqual(try book3.editor(b).doc.width, 8)
+        XCTAssertEqual(try marks(book3), ["p足した", ""])
+    }
+
+    /// 変更のない保存済みのページは手放せる。変更があれば手放さない
+    func testUnload() throws {
+        let book = WorkBook(editor: Editor(width: 8, height: 8))
+        let b = book.addPage(after: nil, width: 8, height: 8)
+        XCTAssertFalse(book.unload(b), "まだ保存していない")
+        try book.write(to: try tempDir().appendingPathComponent("作品.npic"))
+        XCTAssertTrue(book.unload(b))
+        XCTAssertNil(book.loadedEditor(b))
+        try book.editor(b).addLayer(name: "x")
+        XCTAssertFalse(book.unload(b))
     }
 
     /// 1.x のサイドカー付き PSD を開いて作品として保存すると、動きが作品に移る（元のファイルはそのまま）
@@ -85,8 +173,9 @@ final class WorkTests: XCTestCase {
         XCTAssertTrue(ed2.needsWork)
         XCTAssertNil(ed2.workPageID)
         let work = dir.appendingPathComponent("作品.npic")
-        try ed2.writeWork(to: work)
-        XCTAssertEqual(try Work.read(work).sidecar.timeline, ed.timeline)
+        try WorkBook(editor: ed2).write(to: work)
+        let reopened = try WorkBook(contentsOf: work)
+        XCTAssertEqual(try reopened.editor(reopened.pageIDs[0]).timeline, ed.timeline)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["作品.nanopic", "作品.npic", "作品.psd"])
     }
 
@@ -98,12 +187,12 @@ final class WorkTests: XCTestCase {
 
     func testRejectsNewerVersion() throws {
         let url = try tempDir().appendingPathComponent("作品.npic")
-        try Editor(width: 8, height: 8).writeWork(to: url)
+        try WorkBook(editor: Editor(width: 8, height: 8)).write(to: url)
         let manifest = url.appendingPathComponent("book.json")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
         json["version"] = Work.currentVersion + 1
         try JSONSerialization.data(withJSONObject: json).write(to: manifest)
-        XCTAssertThrowsError(try Work.read(url)) { error in
+        XCTAssertThrowsError(try WorkBook(contentsOf: url)) { error in
             guard case Work.WorkError.newerVersion = error else { return XCTFail("\(error)") }
         }
     }
@@ -112,10 +201,11 @@ final class WorkTests: XCTestCase {
     func testBrokenPageInfoStillOpens() throws {
         let (ed, _, _) = animated()
         let url = try tempDir().appendingPathComponent("作品.npic")
-        try ed.writeWork(to: url)
+        try WorkBook(editor: ed).write(to: url)
         try Data("{".utf8).write(to: Work.pageURL(url, ed.workPageID!, "json"))
-        let c = try Work.read(url)
-        XCTAssertNil(c.sidecar.timeline)
-        XCTAssertEqual(c.doc.width, 32)
+        let book = try WorkBook(contentsOf: url)
+        let e = try book.editor(book.pageIDs[0])
+        XCTAssertTrue(e.timeline.isEmpty)
+        XCTAssertEqual(e.doc.width, 32)
     }
 }

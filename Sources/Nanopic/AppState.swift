@@ -336,9 +336,12 @@ final class AppState {
         }
         let ext = url.pathExtension.lowercased()
         // 中身はすぐ読み込んだ書類で置き換えるので、最初の書類は小さくしておく
-        let newEditor = Editor(width: 1, height: 1)
+        var newEditor = Editor(width: 1, height: 1)
+        var book: WorkBook?
         if ext == Work.pathExtension {
-            newEditor.load(work: try Work.read(url), url: url)
+            let b = try WorkBook(contentsOf: url)
+            newEditor = try b.editor(b.pageIDs[0])
+            book = b
         } else if ext == "psd" || ext == "psb" {
             let data = try Data(contentsOf: url)
             let doc = try PSD.read(data)
@@ -354,6 +357,7 @@ final class AppState {
             newEditor.load(doc, url: nil)
         }
         let session = DocumentSession(editor: newEditor, name: url.lastPathComponent)
+        session.book = book
         session.openedFrom = url
         addDocument(session, replacesPlaceholder: true)
         noteRecentFile(url)
@@ -363,21 +367,21 @@ final class AppState {
     /// そのときは保存パネルで作品（.npic）を勧める。元の PSD とサイドカーはそのまま残る
     @discardableResult
     func save() -> Bool {
-        if let url = editor.fileURL {
+        if let url = activeDocument.fileURL {
             switch url.pathExtension.lowercased() {
             case Work.pathExtension: return write(to: url)
-            case "psd" where !editor.needsWork: return write(to: url)
+            case "psd" where !mustSaveAsWork: return write(to: url)
             default: break
             }
         }
         return saveAs()
     }
 
-    /// 保存の形を選ぶ: 動きを持つ書類と、作品から開いた書類は作品（.npic）、ほかは PSD
-    var saveType: UTType {
-        editor.needsWork || editor.fileURL?.pathExtension.lowercased() == Work.pathExtension
-            ? .nanopicWork : UTType(filenameExtension: "psd")!
-    }
+    /// 作品（.npic）にしか保存できない: 作品（ページの列）を持つか、動き（タイムライン・リグ）を持つ
+    var mustSaveAsWork: Bool { activeDocument.book != nil || editor.needsWork }
+
+    /// 保存の形を選ぶ: 作品にしか保存できない書類は作品（.npic）、ほかは PSD
+    var saveType: UTType { mustSaveAsWork ? .nanopicWork : UTType(filenameExtension: "psd")! }
 
     @discardableResult
     func saveAs() -> Bool {
@@ -393,10 +397,14 @@ final class AppState {
     private func saveAs(type: UTType) -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [type]
-        panel.nameFieldStringValue = editor.fileURL?.deletingPathExtension().lastPathComponent
+        panel.nameFieldStringValue = activeDocument.fileURL?.deletingPathExtension().lastPathComponent
             ?? (activeDocument.name as NSString).deletingPathExtension
-        if type == .nanopicWork, editor.needsWork, editor.fileURL?.pathExtension.lowercased() != Work.pathExtension {
-            panel.message = L("タイムラインかリグがあるので、作品（.npic）として保存します。元のファイルはそのまま残ります")
+        if type == .nanopicWork, activeDocument.fileURL?.pathExtension.lowercased() == "psd" {
+            if (activeDocument.book?.pageIDs.count ?? 1) > 1 {
+                panel.message = L("ページが複数あるので、作品（.npic）として保存します。元のファイルはそのまま残ります")
+            } else if editor.needsWork {
+                panel.message = L("タイムラインかリグがあるので、作品（.npic）として保存します。元のファイルはそのまま残ります")
+            }
         }
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         return write(to: url)
@@ -443,14 +451,18 @@ final class AppState {
         }
     }
 
-    /// PSD で保存する（警告は出さない）
+    /// PSD で保存する（警告は出さない）。1 ページだけの作品なら、素の PSD の書類に戻る
     func writePSD(to url: URL) throws {
+        if let book = activeDocument.book, book.pageIDs.count > 1 {
+            throw NSError(domain: "Nanopic", code: 2, userInfo: [NSLocalizedDescriptionKey: L("ページが複数ある作品は PSD に保存できません")])
+        }
         editor.commitTransform()
         editor.prepareForSave()
         let data = try PSD.write(editor.doc)
         try data.write(to: url, options: .atomic)
         try editor.sidecar.write(for: url)
         editor.workPageID = nil
+        activeDocument.book = nil
         editor.markSaved(url: url)
         // 別の名前で保存した。同じファイルを開いているほかのタブがあっても、こちらを開いているものとして扱う
         activeDocument.openedFrom = url
@@ -459,8 +471,9 @@ final class AppState {
 
     /// 作品（.npic）として保存する（警告は出さない）
     func writeWork(to url: URL) throws {
-        try editor.writeWork(to: url)
-        editor.markSaved(url: url)
+        let book = activeDocument.book ?? WorkBook(editor: editor)
+        try book.write(to: url)
+        activeDocument.book = book
         activeDocument.openedFrom = url
         noteRecentFile(url)
     }
