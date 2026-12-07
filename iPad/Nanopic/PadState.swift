@@ -1,5 +1,6 @@
 import NanopicCore
 import NanopicUI
+import ImageIO
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -105,6 +106,11 @@ final class PadState {
     private(set) var iCloudDocuments: URL?
     @ObservationIgnored weak var canvas: PadCanvasView?
     @ObservationIgnored private var thumbCache: [UUID: (version: Int, image: CGImage)] = [:]
+    /// ページのサムネイル（revision が -1 なら作品に保存してあったもの）
+    @ObservationIgnored private var pageThumbCache: [UUID: (revision: Int, time: Date, image: CGImage)] = [:]
+    @ObservationIgnored private var pageThumbRefreshPending = false
+    /// 間引いたページのサムネイルを描き直させる（ページパネルが読む）
+    var pageThumbTick = 0
     /// ブラシ・消しゴム・パレットを iCloud で Mac と iPad の間で同期する
     var syncEnabled = false
     @ObservationIgnored private var sync: PreferenceSync?
@@ -657,13 +663,49 @@ final class PadState {
         }
     }
 
-    /// 今のページを消す（取り消せない。確かめるのは画面の側）。最後の 1 ページは消せない
-    func deleteCurrentPage() {
-        guard let book = activeDocument.book, book.pageIDs.count > 1,
-              let id = editor.workPageID, let i = book.pageIDs.firstIndex(of: id) else { return }
-        showPage(book.pageIDs[i + 1 < book.pageIDs.count ? i + 1 : i - 1])
-        guard editor.workPageID != id else { return }
+    /// ページを消す（取り消せない。確かめるのは画面の側）。最後の 1 ページは消せない
+    func deletePage(_ id: UUID) {
+        guard let book = activeDocument.book, book.pageIDs.count > 1, let i = book.pageIDs.firstIndex(of: id) else { return }
+        if id == editor.workPageID {
+            showPage(book.pageIDs[i + 1 < book.pageIDs.count ? i + 1 : i - 1])
+            guard editor.workPageID != id else { return }
+        }
         book.deletePage(id)
+        pageThumbCache[id] = nil
+    }
+
+    /// ページを動かす（index は動かしたあとの位置）
+    func movePage(_ id: UUID, to index: Int) {
+        activeDocument.book?.movePage(id, to: index)
+    }
+
+    /// ページのサムネイル。読み込んであるページは合成して縮める（描いている間は 1.5 秒に 1 回まで作り直す）。
+    /// 読み込んでいないページは、作品の中に保存したサムネイルを使う（Mac の AppState.pageThumbnail と同じ）
+    func pageThumbnail(_ id: UUID) -> CGImage? {
+        guard let book = activeDocument.book else { return nil }
+        let cached = pageThumbCache[id]
+        if let e = book.loadedEditor(id) {
+            if let c = cached, c.revision == e.revision { return c.image }
+            if let c = cached, c.revision >= 0, Date().timeIntervalSince(c.time) < 1.5 {
+                // 描いている間は作り直しを間引く。間引いた分は少しあとで描き直させる
+                if !pageThumbRefreshPending {
+                    pageThumbRefreshPending = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                        self?.pageThumbRefreshPending = false
+                        self?.pageThumbTick += 1
+                    }
+                }
+                return c.image
+            }
+            guard let img = e.pageThumbnail() else { return cached?.image }
+            pageThumbCache[id] = (e.revision, Date(), img)
+            return img
+        }
+        if let c = cached { return c.image }
+        guard let url = book.savedThumbnailURL(id), let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        pageThumbCache[id] = (-1, Date(), img)
+        return img
     }
 
     /// 作品のページへ切り替える。表示の位置はそのまま

@@ -29,6 +29,7 @@ struct PadContentView: View {
     @State private var dropTargeted = false
     @State private var showLayers = false
     @State private var showColors = false
+    @State private var showPages = false
     @State private var showNewDocument = false
     @State private var importing: ImportKind?
     @State private var exportFile: ExportFile?
@@ -86,7 +87,8 @@ struct PadContentView: View {
                 }
                 .allowsHitTesting(false)
             }
-            ForEach(PanelKind.allCases.filter { isPinned($0) }) { kind in
+            // ページは作品のときだけ
+            ForEach(PanelKind.allCases.filter { isPinned($0) && ($0 != .pages || state.activeDocument.book != nil) }) { kind in
                 pinnedPanel(kind)
             }
             if editor.floating != nil {
@@ -159,7 +161,7 @@ struct PadContentView: View {
         }
         .confirmationDialog(L("\(state.currentPageIndex + 1) ページ目を削除しますか？"), isPresented: $confirmDeletePage,
                             titleVisibility: .visible) {
-            Button("削除", role: .destructive) { state.deleteCurrentPage() }
+            Button("削除", role: .destructive) { if let id = editor.workPageID { state.deletePage(id) } }
             Button("キャンセル", role: .cancel) {}
         } message: {
             Text("ページの削除は取り消せません。")
@@ -355,6 +357,11 @@ struct PadContentView: View {
             barButton("slider.horizontal.3", selected: showBrushSettings || isPinned(.brushSettings)) { toggle(.brushSettings, $showBrushSettings) }
                 .accessibilityLabel("ブラシの詳細設定")
                 .popover(isPresented: $showBrushSettings) { popoverPanel(.brushSettings, $showBrushSettings) }
+            if state.activeDocument.book != nil {
+                barButton("book.pages", selected: showPages || isPinned(.pages)) { toggle(.pages, $showPages) }
+                    .accessibilityLabel("ページ")
+                    .popover(isPresented: $showPages) { popoverPanel(.pages, $showPages) }
+            }
             barButton("square.3.layers.3d", selected: showLayers || isPinned(.layers)) { toggle(.layers, $showLayers) }
                 .accessibilityLabel("レイヤー")
                 .popover(isPresented: $showLayers) { popoverPanel(.layers, $showLayers) }
@@ -479,6 +486,7 @@ struct PadContentView: View {
         case .brushSettings: return LName(editor.currentBrush.name)
         case .layers: return L("レイヤー")
         case .colors: return L("色")
+        case .pages: return L("ページ")
         }
     }
 
@@ -495,6 +503,10 @@ struct PadContentView: View {
             BrushSettingsPanel(state: state, editor: editor)
         case .layers:
             LayerPanel(state: state, editor: editor)
+        case .pages:
+            if let book = state.activeDocument.book {
+                PagePanel(state: state, book: book, current: editor.workPageID)
+            }
         case .colors:
             ColorPanel(editor: editor, pinned: pinned, collapsed: pinned && colorsCollapsed)
         }
@@ -518,7 +530,7 @@ struct PadContentView: View {
         }) {
             panelContent(kind, pinned: false)
         }
-        .frame(width: kind.width, height: kind == .colors ? nil : (kind == .brushes ? 480 : 580))
+        .frame(width: kind.width, height: kind == .colors ? nil : (kind == .brushes || kind == .pages ? 480 : 580))
     }
 
     private func pinnedPanel(_ kind: PanelKind) -> some View {

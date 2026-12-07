@@ -6,7 +6,7 @@ import SwiftUI
 
 /// 画面に出しっぱなしにできるパネル
 enum PanelKind: String, CaseIterable, Identifiable {
-    case brushes, brushSettings, layers, colors
+    case brushes, brushSettings, layers, colors, pages
     var id: Self { self }
 
     var width: CGFloat {
@@ -15,6 +15,7 @@ enum PanelKind: String, CaseIterable, Identifiable {
         case .brushSettings: return 330
         case .layers: return 320
         case .colors: return 290
+        case .pages: return 150
         }
     }
 
@@ -23,6 +24,7 @@ enum PanelKind: String, CaseIterable, Identifiable {
         switch self {
         case .brushes: return 400
         case .brushSettings, .layers: return 520
+        case .pages: return 520
         case .colors: return nil
         }
     }
@@ -35,6 +37,7 @@ enum PanelKind: String, CaseIterable, Identifiable {
         case .brushSettings: return CGSize(width: 64 + PanelKind.brushes.width + 10, height: 0)
         case .colors: return .zero
         case .layers: return CGSize(width: -(PanelKind.colors.width + 10), height: 0)
+        case .pages: return CGSize(width: -(PanelKind.colors.width + PanelKind.layers.width + 20), height: 0)
         }
     }
 }
@@ -654,5 +657,105 @@ struct ColorPanel: View {
             .frame(maxHeight: 120)
         }
         .padding(16)
+    }
+}
+
+// MARK: - ページ
+
+/// 作品のページのサムネイルを縦に並べる（Mac のページパネルと同じ）。作品でだけ出す。
+/// タップで切り替え、ドラッグで並べ替え、長押しで複製・削除。下のボタンで足す・複製する
+struct PagePanel: View {
+    let state: PadState
+    let book: WorkBook
+    /// 今のページ（ページを切り替えると変わる）
+    let current: UUID?
+    /// 消してよいか聞いているページ
+    @State private var deleting: UUID?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(Array(book.pageIDs.enumerated()), id: \.element) { i, id in
+                            PageCell(state: state, book: book, id: id, number: i + 1, isCurrent: id == current) {
+                                deleting = id
+                            }
+                            .id(id)
+                        }
+                    }
+                    .padding(10)
+                }
+                .onAppear { if let current { proxy.scrollTo(current) } }
+                .onChange(of: current) { _, id in
+                    if let id { withAnimation { proxy.scrollTo(id) } }
+                }
+            }
+            Divider()
+            HStack(spacing: 18) {
+                Button { state.addPage() } label: { Image(systemName: "plus").frame(width: 30, height: 30) }
+                    .accessibilityLabel("ページを追加")
+                Button { state.duplicatePage() } label: { Image(systemName: "plus.square.on.square").frame(width: 30, height: 30) }
+                    .accessibilityLabel("ページを複製")
+            }
+            .padding(6)
+        }
+        .confirmationDialog(L("\((deleting.flatMap { book.pageIDs.firstIndex(of: $0) } ?? 0) + 1) ページ目を削除しますか？"),
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { id in
+            Button("削除", role: .destructive) { state.deletePage(id) }
+            Button("キャンセル", role: .cancel) {}
+        } message: { _ in
+            Text("ページの削除は取り消せません。")
+        }
+    }
+}
+
+private struct PageCell: View {
+    let state: PadState
+    let book: WorkBook
+    let id: UUID
+    let number: Int
+    let isCurrent: Bool
+    let onDelete: () -> Void
+    @State private var dropTarget = false
+
+    var body: some View {
+        // 読み込んであるページは、描くたびに版が上がる（サムネイルを作り直すきっかけ）
+        let _ = book.loadedEditor(id)?.revision
+        let _ = state.pageThumbTick
+        VStack(spacing: 2) {
+            Group {
+                if let img = state.pageThumbnail(id) {
+                    Image(decorative: img, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    Rectangle().fill(Color.secondary.opacity(0.15)).aspectRatio(1 / 1.41, contentMode: .fit)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 150)
+            .overlay(Rectangle().stroke(isCurrent ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isCurrent ? 3 : 1))
+            Text("\(number)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(isCurrent ? .primary : .secondary)
+        }
+        .padding(3)
+        .background(dropTarget ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture { state.showPage(id) }
+        .draggable(id.uuidString)
+        .dropDestination(for: String.self) { items, _ in
+            guard let s = items.first, let dragged = UUID(uuidString: s), dragged != id,
+                  let to = book.pageIDs.firstIndex(of: id) else { return false }
+            state.movePage(dragged, to: to)
+            return true
+        } isTargeted: { dropTarget = $0 }
+        .contextMenu {
+            Button {
+                state.showPage(id)
+                state.duplicatePage()
+            } label: { Label("複製", systemImage: "plus.square.on.square") }
+            Button(role: .destructive, action: onDelete) { Label("削除…", systemImage: "trash") }
+                .disabled(book.pageIDs.count <= 1)
+        }
     }
 }
