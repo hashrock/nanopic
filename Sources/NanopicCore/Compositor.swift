@@ -159,6 +159,26 @@ public enum Compositor {
         }
     }
 
+    /// 書類を合成したタイル（詰めて持つ。透明なタイルは持たない）。原稿全体の画像を作らずに済む
+    public static func compositeTiles(_ doc: DocumentState, options: CompositeOptions = CompositeOptions(), gen: Int) -> TileMap {
+        let keys = doc.bounds.tileKeys
+        var out = [Tile?](repeating: nil, count: keys.count)
+        out.withUnsafeMutableBufferPointer { slots in
+            let base = UInt(bitPattern: slots.baseAddress!)
+            DispatchQueue.concurrentPerform(iterations: keys.count) { i in
+                let key = keys[i]
+                let t = Tile(gen: gen)
+                composite(doc, rect: key.rect, options: options, into: t.pixels, bufferWidth: kTileSize,
+                          bufferOrigin: (key.x * kTileSize, key.y * kTileSize))
+                if t.isTransparent { return }
+                UnsafeMutablePointer<Tile?>(bitPattern: base)![i] = t.packed() ?? t
+            }
+        }
+        var map = TileMap()
+        for (k, t) in zip(keys, out) where t != nil { map.set(k, t) }
+        return map
+    }
+
     /// キャンバス全体を合成した RGBA8 premultiplied バッファ
     public static func compositeFull(_ doc: DocumentState, options: CompositeOptions = CompositeOptions()) -> [UInt8] {
         var buf = [UInt8](repeating: 0, count: doc.width * doc.height * 4)

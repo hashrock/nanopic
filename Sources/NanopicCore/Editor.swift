@@ -128,6 +128,17 @@ public final class Editor {
     @ObservationIgnored private var redoStack: [(label: String, state: DocumentState)] = []
     @ObservationIgnored public private(set) var gen = 1
     @ObservationIgnored public var maxUndo = 60
+    /// 取り消しの記録が持ってよい画素・選択範囲のバイト数（今の書類と共有している分は数えない）。超えたら古いものから捨てる。
+    /// 最後の 1 つはいつも残す
+    @ObservationIgnored public var maxUndoBytes = Editor.defaultMaxUndoBytes
+    /// undoStack と同じ並び。i 番目の記録だけが持っているバイト数（i + 1 番目と共有していない分）。最後の記録の分はその場で数える
+    @ObservationIgnored private var undoCosts: [Int] = []
+
+    /// 機械のメモリの 1/16（256MB〜1GB）
+    public static var defaultMaxUndoBytes: Int {
+        let m = Int(min(ProcessInfo.processInfo.physicalMemory / 16, UInt64(Int.max)))
+        return min(max(m, 256 << 20), 1 << 30)
+    }
     public private(set) var canUndo = false
     public private(set) var canRedo = false
 
@@ -231,6 +242,7 @@ public final class Editor {
 
     private func resetHistory() {
         undoStack.removeAll()
+        undoCosts.removeAll()
         redoStack.removeAll()
         updateHistoryFlags()
     }
@@ -242,14 +254,16 @@ public final class Editor {
             isDirty = true
             return
         }
-        undoStack.append((label, doc, coalesceKey, Date()))
-        if undoStack.count > maxUndo { undoStack.removeFirst(undoStack.count - maxUndo) }
+        pushUndo((label, doc, coalesceKey, Date()))
         redoStack.removeAll()
+        trimUndo()
         gen += 1
         isDirty = true
         updateHistoryFlags()
     }
 
+    /// 取り消せる回数
+    public var undoCount: Int { undoStack.count }
     public var undoLabel: String? { undoStack.last?.label }
     public var redoLabel: String? { redoStack.last?.label }
 
@@ -266,13 +280,15 @@ public final class Editor {
         }
         if isStroking { endStroke() }
         guard let entry = undoStack.popLast() else { return }
+        undoCosts.removeLast()
+        if !undoCosts.isEmpty { undoCosts[undoCosts.count - 1] = 0 }
         redoStack.append((entry.label, doc))
         restore(entry.state)
     }
 
     public func redo() {
         guard let entry = redoStack.popLast() else { return }
-        undoStack.append((entry.label, doc, nil, .distantPast))
+        pushUndo((entry.label, doc, nil, .distantPast))
         restore(entry.state)
     }
 
@@ -286,6 +302,60 @@ public final class Editor {
         isDirty = true
         updateHistoryFlags()
         structureChanged()
+    }
+
+    private func pushUndo(_ entry: (label: String, state: DocumentState, key: String?, time: Date)) {
+        if let last = undoStack.last {
+            undoCosts[undoCosts.count - 1] = Self.exclusiveBytes(last.state, besides: entry.state)
+        }
+        undoStack.append(entry)
+        undoCosts.append(0)
+    }
+
+    /// 取り消しの記録だけが持っているバイト数のおおよそ（記録どうし・今の書類と共有している分は数えない）
+    public var undoMemoryBytes: Int {
+        guard let top = undoStack.last else { return 0 }
+        return undoCosts.dropLast().reduce(0, +) + Self.exclusiveBytes(top.state, besides: doc)
+    }
+
+    /// 回数か大きさが上限を超えたら、古い記録から捨てる（最後の 1 つは残す）
+    private func trimUndo() {
+        if undoStack.count > maxUndo {
+            let n = undoStack.count - maxUndo
+            undoStack.removeFirst(n)
+            undoCosts.removeFirst(n)
+        }
+        var total = undoMemoryBytes
+        while undoStack.count > 1 && total > maxUndoBytes {
+            total -= undoCosts.removeFirst()
+            undoStack.removeFirst()
+        }
+    }
+
+    /// a が持っていて b と共有していない、タイル・選択範囲のバイト数
+    static func exclusiveBytes(_ a: DocumentState, besides b: DocumentState) -> Int {
+        var shared = Set<ObjectIdentifier>()
+        func collect(_ nodes: [LayerNode]) {
+            for n in nodes {
+                for t in n.tiles.tiles.values { shared.insert(ObjectIdentifier(t)) }
+                collect(n.children)
+            }
+        }
+        collect(b.layers)
+        var bytes = 0
+        func count(_ nodes: [LayerNode]) {
+            for n in nodes {
+                for t in n.tiles.tiles.values where !shared.contains(ObjectIdentifier(t)) { bytes += t.byteCount }
+                count(n.children)
+            }
+        }
+        count(a.layers)
+        if let s = a.selection, s.data.withUnsafeBufferPointer({ p in
+            b.selection?.data.withUnsafeBufferPointer { $0.baseAddress == p.baseAddress } ?? false
+        }) == false {
+            bytes += s.data.count
+        }
+        return bytes
     }
 
     private func updateHistoryFlags() {
@@ -594,26 +664,28 @@ public final class Editor {
 
     // MARK: - 塗りつぶし・自動選択
 
-    private func referenceBuffer(_ ref: FillReference) -> [UInt8] {
+    /// 塗りつぶし・自動選択の参照を、タイルごとに作る（原稿全体の参照画像を持たない）
+    func fillSource(_ ref: FillReference) -> FillTileSource {
+        let d = doc
         switch ref {
         case .currentLayer:
-            return doc.activeLayer?.tiles.toBuffer(width: doc.width, height: doc.height)
-                ?? [UInt8](repeating: 0, count: doc.width * doc.height * 4)
-        case .allLayers:
-            return Compositor.compositeFull(doc)
-        case .referenceLayers:
+            let tiles = d.activeLayer?.tiles ?? TileMap()
+            return { key, out in tiles[key]?.expand(into: out) }
+        case .allLayers, .referenceLayers:
             var o = CompositeOptions()
-            o.referenceOnly = true
-            return Compositor.compositeFull(doc, options: o)
+            o.referenceOnly = ref == .referenceLayers
+            let options = o
+            return { key, out in
+                Compositor.composite(d, rect: key.rect, options: options, into: out, bufferWidth: kTileSize,
+                                     bufferOrigin: (key.x * kTileSize, key.y * kTileSize))
+            }
         }
     }
 
     private func regionMask(at x: Int, _ y: Int, settings: FillSettings) -> (mask: [UInt8], bounds: IntRect) {
-        let ref = referenceBuffer(settings.reference)
-        var (mask, bounds) = ref.withUnsafeBufferPointer { p in
-            FloodFill.mask(reference: p.baseAddress!, width: doc.width, height: doc.height, seedX: x, seedY: y,
-                           tolerance: settings.tolerance, contiguous: settings.contiguous, gapClose: settings.gapClose)
-        }
+        var (mask, bounds) = FloodFill.mask(source: fillSource(settings.reference), width: doc.width, height: doc.height,
+                                            seedX: x, seedY: y, tolerance: settings.tolerance,
+                                            contiguous: settings.contiguous, gapClose: settings.gapClose)
         if bounds.isEmpty { return (mask, bounds) }
         if settings.expand > 0 {
             FloodFill.dilate(&mask, doc.width, doc.height, radius: settings.expand, value: 255)
@@ -705,6 +777,8 @@ public final class Editor {
                             o[2] = Compositor.toByte(r.z); o[3] = Compositor.toByte(r.w)
                         }
                     }
+                    // 塗り終えたタイルはすぐ詰める（全面を塗っても、RGBA に広げたタイルが溜まらない）
+                    if l.grayscale { l.tiles.grayscale([key]) } else { l.tiles.compact([key]) }
                 }
                 l.tiles.pruneTransparent(bounds.tileKeys)
             }
@@ -1154,8 +1228,9 @@ public final class Editor {
         var top = upper
         if !upper.clipping { top.clipping = false }
         tmp.layers = [base, top]
-        let buf = Compositor.compositeFull(tmp)
-        let tiles = buf.withUnsafeBufferPointer { TileMap.from(buffer: $0.baseAddress!, width: doc.width, height: doc.height, gen: gen) }
+        // タイルごとに合成する（原稿全体の画像を作らない）。グレーのレイヤーへ結合したら濃淡にそろえる
+        var tiles = Compositor.compositeTiles(tmp, gen: gen)
+        if lower.grayscale { tiles.grayscale(Array(tiles.keys)) }
         doc.remove(id)
         let v = nextVersion()
         doc.modify(lower.id) {

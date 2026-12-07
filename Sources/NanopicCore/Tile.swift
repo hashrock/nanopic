@@ -190,15 +190,28 @@ public final class Tile: @unchecked Sendable {
         return nil
     }
 
-    /// 白黒の濃淡に変えて詰めたタイル（グレーのレイヤー用。明るさは Rec.601 の重み）
+    /// premultiplied の画素の明るさ（Rec.601 の重み。重みの和が 256 なので、不透明度を超えない）
+    @inline(__always) static func luma(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> UInt8 {
+        UInt8((77 * Int(r) + 150 * Int(g) + 29 * Int(b) + 128) >> 8)
+    }
+
+    /// 白黒の濃淡に変えて詰めたタイル（グレーのレイヤー用）。どの形式からでも濃淡になる
     public func grayscaled() -> Tile {
-        if format != .rgba { return self }
-        if let p = packed() { return p }
+        switch format {
+        case .ink, .gray:
+            return self
+        case .solid:
+            let p = pixel(0)
+            if p.0 == p.1 && p.1 == p.2 { return self }
+            let v = Self.luma(p.0, p.1, p.2)
+            return Tile(solid: (v, v, v, p.3), gen: gen)
+        case .rgba:
+            break
+        }
         let p = UnsafeMutablePointer<UInt8>.allocate(capacity: kTilePixelCount * 2)
         for i in 0..<kTilePixelCount {
             let q = bytes + i * 4
-            // premultiplied のまま重みをかけても、明るさは不透明度を超えない
-            p[i * 2] = UInt8((77 * Int(q[0]) + 150 * Int(q[1]) + 29 * Int(q[2]) + 128) >> 8)
+            p[i * 2] = Self.luma(q[0], q[1], q[2])
             p[i * 2 + 1] = q[3]
         }
         let t = Tile(format: .gray, bytes: p, gen: gen)
@@ -254,10 +267,10 @@ public struct TileMap {
         compact(Array(tiles.keys))
     }
 
-    /// 白黒の濃淡に変える（グレーのレイヤー）
+    /// 白黒の濃淡に変える（グレーのレイヤー）。詰めたタイル（1 色など）も変える
     public mutating func grayscale<S: Sequence>(_ keys: S) where S.Element == TileKey {
         for k in keys {
-            guard let t = tiles[k], t.format == .rgba else { continue }
+            guard let t = tiles[k] else { continue }
             tiles[k] = t.isTransparent ? nil : t.grayscaled()
         }
     }

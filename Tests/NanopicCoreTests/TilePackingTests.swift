@@ -108,6 +108,80 @@ final class TilePackingTests: XCTestCase {
         XCTAssertEqual(ed.doc.node(id)?.tiles.pixel(10, 10).0, 255, "色が戻る")
     }
 
+    /// 1 タイルを丸ごと塗った色（1 色に詰めたタイル）も、グレーにすると濃淡になる（形式検証で見つかった）
+    func testGrayscaleSolidTile() throws {
+        let ed = Editor(width: 256, height: 256)
+        ed.addLayer(name: "全面")
+        let id = try XCTUnwrap(ed.activeLayerID)
+        ed.mainColor = SIMD3(1, 0, 0)
+        ed.select(path: CGPath(rect: CGRect(x: 0, y: 0, width: 128, height: 128), transform: nil), op: .replace)
+        ed.fillSelection()
+        ed.deselect()
+        XCTAssertEqual(ed.doc.node(id)?.tiles[TileKey(x: 0, y: 0)]?.format, .solid)
+        ed.setLayerGrayscale(id, true)
+        let p = try XCTUnwrap(ed.doc.node(id)).tiles.pixel(64, 64)
+        XCTAssertEqual(p.0, p.1)
+        XCTAssertEqual(p.1, p.2)
+        XCTAssertEqual(Int(p.0), 76, accuracy: 1)
+        XCTAssertTrue(try XCTUnwrap(ed.doc.node(id)).tiles.isGrayscale)
+        // グレーのレイヤーに 1 タイル丸ごと色で塗っても濃淡
+        ed.mainColor = SIMD3(0, 0, 1)
+        ed.select(path: CGPath(rect: CGRect(x: 128, y: 128, width: 128, height: 128), transform: nil), op: .replace)
+        ed.fillSelection()
+        XCTAssertTrue(try XCTUnwrap(ed.doc.node(id)).tiles.isGrayscale)
+        for t in [Tile(solid: (255, 0, 0, 255), gen: 0), Tile(solid: (0, 0, 0, 128), gen: 0)] {
+            let g = t.grayscaled()
+            XCTAssertEqual(g.pixel(0).0, g.pixel(0).2)
+            XCTAssertEqual(g.pixel(0).3, t.pixel(0).3)
+        }
+    }
+
+    /// グレーの印のある PSD に色が入っていても（ほかのアプリで足された）、開くと濃淡にそろう
+    func testGrayscaleLayerFromPSDWithColor() throws {
+        let ed = Editor(width: 128, height: 128)
+        ed.addLayer(name: "色を足された")
+        let id = try XCTUnwrap(ed.activeLayerID)
+        ed.mainColor = SIMD3(1, 0, 0)
+        ed.select(path: CGPath(rect: CGRect(x: 0, y: 0, width: 50, height: 50), transform: nil), op: .replace)
+        ed.fillSelection()
+        var doc = ed.doc
+        doc.modify(id) { $0.grayscale = true }
+        let back = try PSD.read(try PSD.write(doc))
+        let l = try XCTUnwrap(back.layers.first { $0.name == "色を足された" })
+        XCTAssertTrue(l.grayscale)
+        XCTAssertTrue(l.tiles.isGrayscale)
+    }
+
+    /// 色のあるレイヤーをグレーのレイヤーへ結合しても濃淡になる（形式検証で見つかった）
+    func testMergeIntoGrayscaleLayer() throws {
+        let ed = Editor(width: 200, height: 150)
+        let lower = try XCTUnwrap(ed.activeLayerID)
+        ed.setLayerGrayscale(lower, true)
+        ed.addLayer(name: "色")
+        ed.mainColor = SIMD3(0.9, 0.2, 0.1)
+        ed.select(path: CGPath(ellipseIn: CGRect(x: 10, y: 10, width: 150, height: 120), transform: nil), op: .replace)
+        ed.fillSelection()
+        ed.deselect()
+        let full = Compositor.compositeFull(ed.doc)
+        ed.mergeDown()
+        let l = try XCTUnwrap(ed.doc.node(lower))
+        XCTAssertTrue(l.grayscale)
+        XCTAssertTrue(l.tiles.isGrayscale)
+        XCTAssertTrue(l.tiles.tiles.values.allSatisfy { $0.format != .rgba })
+        _ = full
+    }
+
+    /// タイルごとの合成は、原稿全体の合成と同じ画素
+    func testCompositeTilesMatchesFull() throws {
+        let ed = Editor(width: 300, height: 170)
+        ed.addLayer(name: "a")
+        ed.mainColor = SIMD3(0.2, 0.7, 0.4)
+        ed.select(path: CGPath(ellipseIn: CGRect(x: 30, y: 20, width: 250, height: 140), transform: nil), op: .replace)
+        ed.fillSelection()
+        let map = Compositor.compositeTiles(ed.doc, gen: 0)
+        XCTAssertEqual(map.toBuffer(width: 300, height: 170), Compositor.compositeFull(ed.doc))
+    }
+
     /// 600dpi の B4 でも、白い用紙と黒の線の原稿は小さく持てる
     func testMangaPageMemory() throws {
         let w = 6071, h = 8598

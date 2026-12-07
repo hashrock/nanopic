@@ -1163,6 +1163,8 @@ private struct PSDReader {
                 node.tiles = PSDReader.layerTiles(rec, canvas: canvas)
                 node.text = rec.text
                 node.grayscale = rec.grayscale
+                // ほかのアプリで色を足されていても、グレーのレイヤーは濃淡にそろえる
+                if rec.grayscale { node.tiles.grayscale(Array(node.tiles.keys)) }
             }
             var op = Float(rec.opacity) / 255
             if node.kind == .raster, let f = rec.fillOpacity { op *= Float(f) / 255 }
