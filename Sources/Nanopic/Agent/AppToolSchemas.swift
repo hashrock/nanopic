@@ -117,7 +117,7 @@ let appToolSchemas = ##"""
     }
   },
   "open_file": {
-    "description": "PSD や画像ファイルを新しいタブで開き、それに切り替える（もう開いていれば、そのタブに切り替える）。ほかに開いている書類はそのまま残る。",
+    "description": "作品（.npic）や PSD、画像ファイルを新しいタブで開き、それに切り替える（もう開いていれば、そのタブに切り替える）。ほかに開いている書類はそのまま残る。",
     "inputSchema": {
       "properties": {
         "path": {
@@ -132,11 +132,11 @@ let appToolSchemas = ##"""
     }
   },
   "save_psd": {
-    "description": "PSD で保存する。path を省略すると今のファイルに上書きする。",
+    "description": "保存する。.psd なら PSD、.npic なら作品（パッケージ）。タイムラインかリグがある書類は .npic にしか保存できない。path を省略すると今のファイルに上書きする。",
     "inputSchema": {
       "properties": {
         "path": {
-          "description": "絶対パス（.psd）",
+          "description": "絶対パス（.psd か .npic）",
           "type": "string"
         }
       },

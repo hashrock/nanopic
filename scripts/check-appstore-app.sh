@@ -44,6 +44,10 @@ plutil -lint "$PLIST" >/dev/null || fail "Info.plist が壊れています"
 for KEY in BuildMachineOSBuild DTCompiler DTPlatformName DTPlatformVersion DTPlatformBuild DTSDKName DTSDKBuild DTXcode DTXcodeBuild; do
     [ -n "$(pb $KEY)" ] || fail "Info.plist に $KEY がありません"
 done
+# 作品（.npic）の型: パッケージとして宣言し、このアプリで開く（docs/npic.md）
+[ "$(pb UTExportedTypeDeclarations:0:UTTypeIdentifier)" = "com.hashrock.nanopic.work" ] || fail "作品（.npic）の型を宣言していません"
+[ "$(pb UTExportedTypeDeclarations:0:UTTypeConformsTo:0)" = "com.apple.package" ] || fail "作品（.npic）の型がパッケージになっていません"
+[ "$(pb CFBundleDocumentTypes:0:LSItemContentTypes:0)" = "com.hashrock.nanopic.work" ] || fail "作品（.npic）を開く書類の型がありません"
 plutil -lint "$RES/PrivacyInfo.xcprivacy" >/dev/null || fail "PrivacyInfo.xcprivacy がありません"
 # 表示言語: 日本語・英語（App Store の「言語」に出る）。Info.plist の申告と、Resources の .lproj の両方
 [ "$(pb CFBundleDevelopmentRegion)" = "ja" ] || fail "CFBundleDevelopmentRegion が ja ではありません"

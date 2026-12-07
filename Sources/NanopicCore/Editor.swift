@@ -91,8 +91,10 @@ public final class Editor {
     /// 色調補正のプレビュー中（確定するまでレイヤーの中身は変えず、表示だけに補正をかける）。複数レイヤーを選んでいれば全部に
     public private(set) var adjustment: (layerIDs: [UUID], value: ColorAdjustment)?
     public var fileURL: URL?
-    /// PSD の隣に置くサイドカー（作品.nanopic）の中身
+    /// PSD の隣に置くサイドカー（作品.nanopic）の中身。作品（.npic）を開いているときは、そのページの動きと書き出し設定
     public var sidecar = Sidecar()
+    /// 作品（.npic）のページの ID。作品から開いたときと、作品として保存したときに入る
+    public var workPageID: UUID?
     /// タイムラインの再生位置（コマ）
     public internal(set) var currentFrame = 0
     /// タイムラインを開いている間は、トラックのあるレイヤーの表示を切り替えると、今のコマにキーを打つ
@@ -165,6 +167,7 @@ public final class Editor {
         resetHistory()
         fileURL = nil
         sidecar = Sidecar()
+        workPageID = nil
         currentFrame = 0
         parameterValues = [:]
         showsDeformation = false
@@ -172,7 +175,7 @@ public final class Editor {
         structureChanged()
     }
 
-    public func load(_ state: DocumentState, url: URL?, sidecar: Sidecar = Sidecar()) {
+    public func load(_ state: DocumentState, url: URL?, sidecar: Sidecar = Sidecar(), workPageID: UUID? = nil) {
         cancelTransform()
         cancelAdjustment()
         gen += 1
@@ -189,6 +192,7 @@ public final class Editor {
         resetHistory()
         fileURL = url
         self.sidecar = sidecar
+        self.workPageID = workPageID
         currentFrame = 0
         parameterValues = [:]
         showsDeformation = false

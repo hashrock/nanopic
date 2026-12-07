@@ -57,8 +57,26 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>NSHumanReadableCopyright</key><string>© 2026 hashrock</string>
     <!-- 暗号は使っていない（App Store Connect の輸出コンプライアンスの質問を省く） -->
     <key>ITSAppUsesNonExemptEncryption</key><false/>
+    <!-- 作品（作品.npic）。アニメ・リグ・複数ページを持つパッケージ（docs/npic.md）。Finder では 1 つの書類に見える -->
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.hashrock.nanopic.work</string>
+            <key>UTTypeDescription</key><string>Nanopic Work</string>
+            <key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>npic</string></array></dict>
+        </dict>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Nanopic Work</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSTypeIsPackage</key><true/>
+            <key>LSItemContentTypes</key><array><string>com.hashrock.nanopic.work</string></array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key><string>Photoshop Document</string>
             <key>CFBundleTypeRole</key><string>Editor</string>

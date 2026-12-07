@@ -274,13 +274,13 @@ final class AppState {
 
     func open() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "psd")!, UTType(filenameExtension: "psb") ?? .data, .png, .jpeg, .tiff, .bmp, .gif]
+        panel.allowedContentTypes = [.nanopicWork, UTType(filenameExtension: "psd")!, UTType(filenameExtension: "psb") ?? .data, .png, .jpeg, .tiff, .bmp, .gif]
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { open(url: url) }
     }
 
-    static let openableExtensions: Set<String> = ["psd", "psb", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "heic", "webp"]
+    static let openableExtensions: Set<String> = [Work.pathExtension, "psd", "psb", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "heic", "webp"]
 
     static func isOpenable(_ url: URL) -> Bool {
         url.isFileURL && openableExtensions.contains(url.pathExtension.lowercased())
@@ -337,7 +337,9 @@ final class AppState {
         let ext = url.pathExtension.lowercased()
         // 中身はすぐ読み込んだ書類で置き換えるので、最初の書類は小さくしておく
         let newEditor = Editor(width: 1, height: 1)
-        if ext == "psd" || ext == "psb" {
+        if ext == Work.pathExtension {
+            newEditor.load(work: try Work.read(url), url: url)
+        } else if ext == "psd" || ext == "psb" {
             let data = try Data(contentsOf: url)
             let doc = try PSD.read(data)
             // サイドカー（作品.nanopic。なければ古い名前の 作品.nanopic.json）が読めなくても PSD は開く。
@@ -357,19 +359,30 @@ final class AppState {
         noteRecentFile(url)
     }
 
+    /// 上書きする。動き（タイムライン・リグ）を持つ書類を PSD に上書きはしない（1.x のサイドカー付き PSD を開いたときなど）。
+    /// そのときは保存パネルで作品（.npic）を勧める。元の PSD とサイドカーはそのまま残る
     @discardableResult
     func save() -> Bool {
-        if let url = editor.fileURL, url.pathExtension.lowercased() == "psd" {
-            return write(to: url)
-        } else {
-            return saveAs()
+        if let url = editor.fileURL {
+            switch url.pathExtension.lowercased() {
+            case Work.pathExtension: return write(to: url)
+            case "psd" where !editor.needsWork: return write(to: url)
+            default: break
+            }
         }
+        return saveAs()
+    }
+
+    /// 保存の形を選ぶ: 動きを持つ書類と、作品から開いた書類は作品（.npic）、ほかは PSD
+    var saveType: UTType {
+        editor.needsWork || editor.fileURL?.pathExtension.lowercased() == Work.pathExtension
+            ? .nanopicWork : UTType(filenameExtension: "psd")!
     }
 
     @discardableResult
     func saveAs() -> Bool {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "psd")!]
+        panel.allowedContentTypes = [saveType]
         panel.nameFieldStringValue = editor.fileURL?.deletingPathExtension().lastPathComponent
             ?? (activeDocument.name as NSString).deletingPathExtension
         guard panel.runModal() == .OK, let url = panel.url else { return false }
@@ -378,7 +391,11 @@ final class AppState {
 
     private func write(to url: URL) -> Bool {
         do {
-            try writePSD(to: url)
+            if url.pathExtension.lowercased() == Work.pathExtension {
+                try writeWork(to: url)
+            } else {
+                try writePSD(to: url)
+            }
             return true
         } catch {
             showError(L("保存に失敗しました: \(String(describing: error))"))
@@ -393,8 +410,17 @@ final class AppState {
         let data = try PSD.write(editor.doc)
         try data.write(to: url, options: .atomic)
         try editor.sidecar.write(for: url)
+        editor.workPageID = nil
         editor.markSaved(url: url)
         // 別の名前で保存した。同じファイルを開いているほかのタブがあっても、こちらを開いているものとして扱う
+        activeDocument.openedFrom = url
+        noteRecentFile(url)
+    }
+
+    /// 作品（.npic）として保存する（警告は出さない）
+    func writeWork(to url: URL) throws {
+        try editor.writeWork(to: url)
+        editor.markSaved(url: url)
         activeDocument.openedFrom = url
         noteRecentFile(url)
     }
@@ -452,4 +478,9 @@ final class AppState {
         alert.messageText = message
         alert.runModal()
     }
+}
+
+extension UTType {
+    /// 作品（.npic）。Info.plist で宣言していない（swift run の）ときは、拡張子から作る
+    static let nanopicWork = UTType(Work.typeIdentifier) ?? UTType(filenameExtension: Work.pathExtension, conformingTo: .package)!
 }

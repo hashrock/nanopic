@@ -89,12 +89,22 @@ extension AppState {
                 let url: URL
                 if a.has("path") {
                     url = try fileURL(a)
-                } else if let u = editor.fileURL, u.pathExtension.lowercased() == "psd" {
+                } else if let u = editor.fileURL, ["psd", Work.pathExtension].contains(u.pathExtension.lowercased()) {
                     url = u
                 } else {
-                    throw AgentError("まだ PSD として保存していないので path を指定してください")
+                    throw AgentError("まだ保存していないので path を指定してください")
                 }
-                try fileAccess(url) { try writePSD(to: url) }
+                switch url.pathExtension.lowercased() {
+                case Work.pathExtension:
+                    try fileAccess(url) { try writeWork(to: url) }
+                case "psd":
+                    if editor.needsWork {
+                        throw AgentError("タイムラインかリグがあるので PSD には保存できません。作品（.npic）の path を指定してください")
+                    }
+                    try fileAccess(url) { try writePSD(to: url) }
+                default:
+                    throw AgentError("path の拡張子は .psd か .npic にしてください")
+                }
                 return [.text("保存しました: \(url.path)")]
             },
             tb.tool("set_view") { [unowned self] a in

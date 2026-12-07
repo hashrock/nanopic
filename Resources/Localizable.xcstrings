@@ -5236,6 +5236,26 @@
           }
         }
       }
+    },
+    "作品にページがありません" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This work has no pages"
+          }
+        }
+      }
+    },
+    "新しい版の Nanopic で作った作品です。Nanopic を新しくしてから開いてください" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This work was made with a newer version of Nanopic. Update Nanopic to open it"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
