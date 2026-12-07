@@ -1,6 +1,7 @@
-// アプリ側のエージェント向けツールの説明と引数の形。ツールの処理は AgentIntegration.swift
+// アプリ側のエージェント向けツールの説明と引数の形。ツールの処理はアプリの AgentIntegration.swift。
+// スキル（AgentSkill）の一覧にも使うので、アプリではなくこのモジュールに置く
 
-let appToolSchemas = ##"""
+public let appToolSchemas = ##"""
 {
   "close_document": {
     "description": "書類（タブ）を閉じる。最後の 1 つは閉じられない。",

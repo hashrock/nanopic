@@ -39,7 +39,6 @@ CATALOGS = {name: os.path.join(RESOURCES, name + '.xcstrings')
 SOURCES = ['Sources/Nanopic', 'Sources/NanopicCore', 'Sources/NanopicUI', 'iPad/Nanopic']
 # エージェント（MCP）に返す文は訳さない。これらのファイルは LA("…") / L("…") で包んだものだけを見る
 WRAPPED_ONLY = {
-    'Sources/Nanopic/Agent/AppToolSchemas.swift',
     'Sources/Nanopic/Agent/AgentIntegration.swift',
     'Sources/Nanopic/Agent/MCPServer.swift',
 }

@@ -8,6 +8,9 @@ let package = Package(
         .executable(name: "Nanopic", targets: ["Nanopic"]),
         // iPad 版（App Store で配る）が使う。エージェント連携は入れない
         .library(name: "NanopicKit", targets: ["NanopicCore", "NanopicUI"]),
+        // アプリを起動せずに PSD・作品を読む CLI（試作。docs/research/cli.md）。
+        // 名前を nanopic にすると、大文字小文字を区別しないディスクで .build/debug/Nanopic とぶつかるので分ける
+        .executable(name: "nanopic-cli", targets: ["NanopicCLI"]),
     ],
     targets: [
         .target(
@@ -27,6 +30,10 @@ let package = Package(
         .executableTarget(
             name: "Nanopic",
             dependencies: ["NanopicCore", "NanopicAgent", "NanopicUI"]
+        ),
+        .executableTarget(
+            name: "NanopicCLI",
+            dependencies: ["NanopicCore", "NanopicAgent"]
         ),
         .testTarget(
             name: "NanopicCoreTests",
