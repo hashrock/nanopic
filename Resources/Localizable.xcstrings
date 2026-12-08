@@ -5726,6 +5726,86 @@
           }
         }
       }
+    },
+    "動画を書き出せませんでした" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't export the video"
+          }
+        }
+      }
+    },
+    "「＋ セル」で今のコマに新しいセルを作って描きます。ほかのレイヤーの表示を切り替えるには、レイヤーを長押しして「タイムラインに足す」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap “+ Cel” to make a new cel at the current frame and draw on it. To switch other layers on and off, long-press a layer and choose “Add to Timeline”."
+          }
+        }
+      }
+    },
+    "前のコマ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Frame"
+          }
+        }
+      }
+    },
+    "次のコマ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Frame"
+          }
+        }
+      }
+    },
+    "前のコマを赤、後ろのコマを青で薄く重ねる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overlays previous frames in red and following frames in blue"
+          }
+        }
+      }
+    },
+    "今のコマに新しいセルを作って描く" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make a new cel at the current frame and draw on it"
+          }
+        }
+      }
+    },
+    "タイムラインを閉じる" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Timeline"
+          }
+        }
+      }
+    },
+    "%lld コマ目" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame %lld"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

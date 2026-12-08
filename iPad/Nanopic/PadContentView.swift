@@ -124,6 +124,14 @@ struct PadContentView: View {
                 PadDocumentTabBar(state: state, close: closeTab, showNewDocument: { showNewDocument = true })
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if state.timelineOpen {
+                PadTimelineView(state: state, editor: editor)
+            }
+        }
+        .sheet(isPresented: Binding(get: { state.movieExport != nil }, set: { if !$0 { state.movieExport?.cancel() } })) {
+            if let p = state.movieExport { PadMovieExportSheet(progress: p) }
+        }
         .sheet(isPresented: $showNewDocument) {
             NewDocumentSheet { w, h in state.newDocument(width: w, height: h) }
         }
@@ -217,6 +225,21 @@ struct PadContentView: View {
         }
     }
 
+    /// 動画にして、保存先を選んでもらう
+    private func exportMovie(_ format: MovieFormat) {
+        state.exportMovie(format) { url in
+            do {
+                exportFile = ExportFile(data: try Data(contentsOf: url))
+                exportType = format.contentType
+                savingAs = false
+                showExporter = true
+            } catch {
+                state.showFailure(L("書き出しに失敗しました"), error)
+            }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// キャンバスごと 90 度回す（用紙の向きを直す）。表示も回したあとの大きさに合わせる
     private func rotate(clockwise: Bool) {
         editor.rotateCanvas90(clockwise: clockwise)
@@ -287,6 +310,16 @@ struct PadContentView: View {
                 }
                 Button { export(.psd) } label: { Label("PSD を書き出し…", systemImage: "square.and.arrow.up") }
                 Button { export(.png) } label: { Label("PNG を書き出し…", systemImage: "photo") }
+                if state.activeDocument.book != nil {
+                    Menu {
+                        ForEach(MovieFormat.padFormats, id: \.self) { f in
+                            Button(f.displayName) { exportMovie(f) }
+                        }
+                    } label: {
+                        Label("動画を書き出し", systemImage: "film")
+                    }
+                    .disabled(editor.timeline.isEmpty)
+                }
                 Divider()
                 Menu {
                     Button { rotate(clockwise: true) } label: { Label("右に 90° 回転", systemImage: "rotate.right") }
@@ -360,6 +393,19 @@ struct PadContentView: View {
                 barButton("book.pages", selected: showPages || isPinned(.pages)) { toggle(.pages, $showPages) }
                     .accessibilityLabel("ページ")
                     .popover(isPresented: $showPages) { popoverPanel(.pages, $showPages) }
+                barButton("film", selected: state.timelineOpen) { state.setShowsTimeline(!state.showsTimeline) }
+                    .accessibilityLabel("タイムライン")
+            }
+            // タイムラインを出している間、「,」「.」で前後のコマへ（Mac と同じ）
+            if state.timelineOpen {
+                Button("") { state.stepFrame(-1) }
+                    .keyboardShortcut(",", modifiers: [])
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                Button("") { state.stepFrame(1) }
+                    .keyboardShortcut(".", modifiers: [])
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
             }
             barButton("square.3.layers.3d", selected: showLayers || isPinned(.layers)) { toggle(.layers, $showLayers) }
                 .accessibilityLabel("レイヤー")

@@ -38,7 +38,7 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     private(set) var rotation: CGFloat = 0
     private var offset = CGPoint(x: 40, y: 40)
     let backgroundGray: Double = 0.32
-    var isPlaybackActive: Bool { false }
+    var isPlaybackActive: Bool { state.isPlaying }
     var displayScale: CGFloat { window?.screen.scale ?? traitCollection.displayScale }
 
     var canvasToView: CGAffineTransform {
@@ -402,6 +402,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     /// タッチでツールを使い始める。ストロークを始めたら true
     @discardableResult
     private func begin(_ t: UITouch, event: UIEvent?, firstInput: StrokeInput? = nil) -> Bool {
+        // 再生中に描き始めたら止める（止めると表示が今のコマのレイヤーに戻る）
+        state.stopPlayback()
         let vp = t.location(in: self)
         let cp = vp.applying(viewToCanvas)
         switch editor.tool {

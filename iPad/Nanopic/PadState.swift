@@ -114,6 +114,13 @@ final class PadState {
     /// ブラシ・消しゴム・パレットを iCloud で Mac と iPad の間で同期する
     var syncEnabled = false
     @ObservationIgnored private var sync: PreferenceSync?
+    /// タイムラインを出す（作品のときだけ効く。PadTimeline.swift）
+    var showsTimeline = false
+    /// タイムラインを再生している
+    var isPlaying = false
+    @ObservationIgnored var playTimer: Timer?
+    /// 書き出し中の動画（進み具合のシートを出す）
+    var movieExport: PadMovieProgress?
     /// 最近開いたファイル（書類のメニュー）。この iPad の中だけに持ち、iCloud では同期しない
     var recentEntries: [RecentFiles.Entry] = []
     @ObservationIgnored let recentFiles = RecentFiles()
@@ -295,6 +302,7 @@ final class PadState {
     func activate(_ doc: PadDocument) {
         guard doc !== activeDocument, documents.contains(where: { $0 === doc }) else { return }
         let old = activeDocument
+        stopPlayback()
         canvas?.cancelInteraction()
         old.editor.commitTransform()
         old.viewport = canvas?.viewport
@@ -309,6 +317,7 @@ final class PadState {
             if let v = doc.viewport { canvas.viewport = v } else { canvas.fitToView() }
         }
         e.markAllDirty()
+        syncTimeline()
     }
 
     /// タブを閉じる（確かめない。保存していない変更の確認は画面の側でする）。
@@ -642,6 +651,7 @@ final class PadState {
         guard doc.book == nil else { return }
         doc.book = WorkBook(editor: doc.editor)
         doc.isLaunchPlaceholder = false
+        syncTimeline()
         show(L("作品にしました。保存すると .npic になります"))
     }
 
@@ -715,6 +725,7 @@ final class PadState {
         do {
             let next = try book.editor(id)
             let old = doc.editor
+            stopPlayback()
             canvas?.cancelInteraction()
             old.commitTransform()
             old.onNeedsDisplay = nil
@@ -723,6 +734,7 @@ final class PadState {
             thumbCache.removeAll()
             if let canvas { next.onNeedsDisplay = { [weak canvas] in canvas?.requestDisplay() } }
             next.markAllDirty()
+            syncTimeline()
         } catch {
             showFailure(L("ページを開けませんでした"), error)
         }
@@ -745,7 +757,7 @@ final class PadState {
 
 /// 書き出し（ファイル App の保存先を選ぶ）用のファイル
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.psd, .png] }
+    static var readableContentTypes: [UTType] { [.psd, .png, .mpeg4Movie, .gif] }
     var data: Data
 
     init(data: Data) { self.data = data }

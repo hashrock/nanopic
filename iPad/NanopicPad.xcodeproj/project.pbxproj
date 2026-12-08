@@ -15,6 +15,7 @@
 		2A656BF5D2CE4007E52665B1 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F67266164A277D3345424DC3 /* Localizable.xcstrings */; };
 		45C5D81A745D40CF682872A4 /* PerfMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 054ACB290392C69D1E7A0DD9 /* PerfMonitor.swift */; };
 		4ABF2B89126B83F4456DAC0D /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6622FD89C50750201202F9 /* Panels.swift */; };
+		58485519F109FA4C7FE2F131 /* PadTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90BAAAA2CA6CC41ED452BC7 /* PadTimeline.swift */; };
 		7D77BDC65CEABE880D3ABD83 /* Names.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 92FD9CA7EE38E07C9297BD88 /* Names.xcstrings */; };
 		830577A4DE868586BBB18991 /* NanopicKit in Frameworks */ = {isa = PBXBuildFile; productRef = F7D5C7327E79C75891F87128 /* NanopicKit */; };
 		8E90A9B2DD1820B5B6D78F31 /* PadContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA38FFBE5E505105B08818D /* PadContentView.swift */; };
@@ -39,6 +40,7 @@
 		EBF02326C7AA7BFB1D94C0FD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EF421BFAD8DD3AD97518C4A8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F67266164A277D3345424DC3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F90BAAAA2CA6CC41ED452BC7 /* PadTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadTimeline.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,6 +102,7 @@
 				21E090EB7BBDBA0C46666CA1 /* PadCanvasView.swift */,
 				7EA38FFBE5E505105B08818D /* PadContentView.swift */,
 				281191610BBAA45D970DB8C7 /* PadState.swift */,
+				F90BAAAA2CA6CC41ED452BC7 /* PadTimeline.swift */,
 				BA6622FD89C50750201202F9 /* Panels.swift */,
 				054ACB290392C69D1E7A0DD9 /* PerfMonitor.swift */,
 				9919269C73D52126694B5803 /* SelectionOverlayView.swift */,
@@ -217,6 +220,7 @@
 				201222756EE8C390035ECB77 /* PadCanvasView.swift in Sources */,
 				8E90A9B2DD1820B5B6D78F31 /* PadContentView.swift in Sources */,
 				1AF9B843C9E13356032B9535 /* PadState.swift in Sources */,
+				58485519F109FA4C7FE2F131 /* PadTimeline.swift in Sources */,
 				4ABF2B89126B83F4456DAC0D /* Panels.swift in Sources */,
 				45C5D81A745D40CF682872A4 /* PerfMonitor.swift in Sources */,
 				0842667FB243067E98C51991 /* SelectionOverlayView.swift in Sources */,

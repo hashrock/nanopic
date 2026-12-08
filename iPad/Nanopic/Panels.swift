@@ -506,6 +506,14 @@ struct LayerPanel: View {
                 editor.groupSelectedLayers()
                 setSelecting(false)
             } label: { Label("フォルダーを作成して挿入", systemImage: "rectangle.stack.badge.plus") }
+            if editor.timelineOpen {
+                // スイッチの子なら、フォルダーの行にする（Mac と同じ）
+                if editor.hasTrack(node.id) {
+                    Button { editor.removeTrack(of: node.id) } label: { Label("タイムラインから外す", systemImage: "minus.circle") }
+                } else {
+                    Button { editor.addTrack(editor.timelineTarget(node.id)) } label: { Label("タイムラインに足す", systemImage: "film") }
+                }
+            }
             if node.id != editor.activeLayerID {
                 // Mac 版の Shift＋クリックにあたる: 編集レイヤーからこの行までをまとめて選ぶ
                 Button {
