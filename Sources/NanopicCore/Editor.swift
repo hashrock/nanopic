@@ -153,6 +153,7 @@ public final class Editor {
     @ObservationIgnored private var strokeMode: StrokeApplyMode = .normal
     @ObservationIgnored private var strokeBrush: BrushSettings?
     @ObservationIgnored private var strokeTip: BrushTip?
+    @ObservationIgnored private var strokeEdge: EdgeNoise?
     @ObservationIgnored public private(set) var strokeDabCount = 0
     public var isStroking: Bool { engine != nil }
 
@@ -570,7 +571,9 @@ public final class Editor {
             strokeBuffer = StrokeBuffer(width: doc.width, height: doc.height)
         }
         strokeDabCount = 0
-        let e = StrokeEngine(brush: brush, usePressure: usePressure, zoom: zoom, seed: StrokeEngine.seed(for: input))
+        let seed = StrokeEngine.seed(for: input)
+        strokeEdge = brush.roughensEdge ? EdgeNoise(amount: clamp01(brush.sizeJitter), seed: seed, brushRadius: brush.size / 2) : nil
+        let e = StrokeEngine(brush: brush, usePressure: usePressure, zoom: zoom, seed: seed)
         if brush.kind == .brush && (brush.warpRadial != 0 || brush.warpTwist != 0) {
             e.continuousInterval = 1.0 / 60
         }
@@ -619,6 +622,7 @@ public final class Editor {
         mixBuffer = nil
         strokeLayerID = nil
         strokeTip = nil
+        strokeEdge = nil
         strokeBrush = nil
         markDirty(touched)
     }
@@ -634,7 +638,7 @@ public final class Editor {
         guard let buf = strokeBuffer else { return }
         var d = dab
         d.color = paintColor
-        let r = buf.render(d, tip: tip, hardness: brush.hardness, roundness: brush.roundness, flow: brush.flow)
+        let r = buf.render(d, tip: tip, hardness: brush.hardness, roundness: brush.roundness, flow: brush.flow, edge: strokeEdge)
         markDirty(r)
     }
 

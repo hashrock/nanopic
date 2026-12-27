@@ -174,8 +174,11 @@ public final class StrokeEngine {
         return max(r - amount * u * scale, r * 0.05)
     }
 
+    /// ダブごとに大きさを変える量（輪郭のノイズで表すブラシでは変えない）
+    private var dabSizeJitter: Double { brush.roughensEdge ? 0 : Double(clamp01(brush.sizeJitter)) }
+
     private func rollSizeRandom() -> Double {
-        guard brush.sizeJitter > 0 else { return 0 }
+        guard dabSizeJitter > 0 else { return 0 }
         jitterSeed &+= 1
         return Double(pixelHash(jitterSeed, 101))
     }
@@ -417,7 +420,7 @@ public final class StrokeEngine {
             advancePressure(target: pressureAt(u), ds: ds, dt: segDt / Double(steps))
             // 間隔は現在の半径で決める（細い入り抜きでは密に）。サイズのランダムがあれば、
             // 直前のダブと次のダブの小さいほうの太さにする（小さくなったダブの前後ですき間が空かないように）
-            let r = currentRadius(), amount = Double(clamp01(brush.sizeJitter))
+            let r = currentRadius(), amount = dabSizeJitter
             let rr = min(Self.jitteredRadius(r, amount: amount, random: lastSizeRandom),
                          Self.jitteredRadius(r, amount: amount, random: nextSizeRandom))
             let spacing = max(Double(brush.spacing) * 2 * rr, 0.3)
@@ -492,7 +495,7 @@ public final class StrokeEngine {
             angle += Double(pixelHash(jitterSeed, 17) - 0.5) * 2 * .pi * Double(brush.angleJitter)
         }
         // ダブごとにランダムに小さくする（筆圧の変化制限とは独立）。乱数は前もって決めてある
-        let radius = Self.jitteredRadius(currentRadius(), amount: Double(clamp01(brush.sizeJitter)), random: nextSizeRandom)
+        let radius = Self.jitteredRadius(currentRadius(), amount: dabSizeJitter, random: nextSizeRandom)
         lastSizeRandom = nextSizeRandom
         nextSizeRandom = rollSizeRandom()
         let dab = Dab(x: Float(x), y: Float(y), radius: Float(radius), alpha: Float(currentAlpha()),

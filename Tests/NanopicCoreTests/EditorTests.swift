@@ -302,6 +302,44 @@ final class EditorTests: XCTestCase {
         XCTAssertNotEqual(draw(startY: 50), draw(startY: 50.5))
     }
 
+    /// 円の先端のサイズのランダムは、ダブの大きさを変えずに輪郭だけを荒らすこと。同じ入力なら同じ画素で、線は途切れない
+    func testRoundSizeJitterRoughensEdgeOnly() {
+        func draw(size: Float, jitter: Float, startY: Double = 50) -> [UInt8] {
+            let ed = Editor(width: 200, height: 100)
+            var b = BrushSettings.defaultPresets[0]
+            b.size = size
+            b.sizeJitter = jitter
+            ed.currentBrush = b
+            for i in 0...40 {
+                let s = StrokeInput(x: 20 + Double(i) * 4, y: startY, pressure: 1, time: Double(i) / 100)
+                if i == 0 { ed.beginStroke(s, usePressure: false, zoom: 1) } else { ed.continueStroke(s) }
+            }
+            ed.endStroke()
+            return Compositor.compositeFull(ed.doc)
+        }
+        XCTAssertEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0.6))
+        XCTAssertNotEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0))
+        for size in [5, 20] as [Float] {
+            let plain = draw(size: size, jitter: 0), rough = draw(size: size, jitter: 1)
+            for x in 25..<175 {
+                func column(_ p: [UInt8]) -> Int { (0..<100).reduce(0) { $0 + Int(p[($1 * 200 + x) * 4 + 3]) } }
+                XCTAssertLessThanOrEqual(column(rough), column(plain) + 255, "size \(size) x \(x)")
+                XCTAssertGreaterThan(column(rough), column(plain) / 4, "size \(size) x \(x)")
+            }
+        }
+
+        var b = BrushSettings.defaultPresets[0]
+        b.size = 20
+        b.sizeJitter = 1
+        let e = StrokeEngine(brush: b, usePressure: false)
+        var radii: Set<Float> = []
+        e.emit = { radii.insert($0.radius) }
+        e.begin(StrokeInput(x: 0, y: 0, pressure: 1, time: 0))
+        for i in 1...20 { e.add(StrokeInput(x: Double(i) * 5, y: 0, pressure: 1, time: Double(i) / 100)) }
+        e.end()
+        XCTAssertEqual(radii, [10])
+    }
+
     /// 並べ替え後に dirty 範囲だけ再合成した結果が、全体を合成し直した結果と一致すること
     func testReorderDirtyRectIsSufficient() {
         let w = 400, h = 300

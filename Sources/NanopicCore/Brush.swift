@@ -49,7 +49,8 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     public var colorStretch: Float = 0.6
     /// 散布・ランダム回転
     public var angleJitter: Float = 0
-    /// サイズのランダム（ダブごとに最大この割合だけ小さくする。輪郭がにじむ。大きいペンでは小さくする量が頭打ちになる）
+    /// サイズのランダム。円の先端では輪郭をノイズで荒らす（EdgeNoise）。画像の先端と色混ぜ・ぼかし・ゆがみでは、
+    /// ダブごとに最大この割合だけ小さくする。どちらも大きいペンでは量が頭打ちになる
     public var sizeJitter: Float = 0
     /// ぼかし 0...1（ブラシの下を周囲の平均に近づける）
     public var blurAmount: Float = 0
@@ -63,6 +64,9 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     public var hasWarp: Bool { warpPush != 0 || warpRadial != 0 || warpTwist != 0 }
     /// レイヤーに直接作用するブラシ（色混ぜ・ぼかし・ゆがみ）
     public var isDirect: Bool { kind == .brush && (mixEnabled || blurAmount > 0 || hasWarp) }
+
+    /// サイズのランダムを、ダブの大きさではなく輪郭のノイズで表すブラシ（ダブごとに変えると円の連なりに見える）
+    var roughensEdge: Bool { sizeJitter > 0 && tipID == "round" && !isDirect }
 
     public init(name: String) {
         self.name = name
@@ -439,6 +443,58 @@ public struct Dab: Sendable {
     }
 }
 
+// MARK: - 輪郭のノイズ
+
+/// 円の先端の輪郭を荒らすノイズ。キャンバスの位置で決まるので、重なったダブがどれも同じ形に削られ、
+/// 円の跡が残らない（線の縁そのものが荒れる）。seed をストロークごとに変えて、重ね描きでは違う荒れ方にする
+struct EdgeNoise {
+    /// 0...1
+    var amount: Float
+    var seed: Int
+    /// 波の細かさの倍率。細いペンでは波を短くする（長いままだとざらつきではなく太さのうねりに見える）。
+    /// 重なったダブで同じノイズになるよう、筆圧で変わる太さではなくブラシのサイズで決める
+    private let frequency: Float
+
+    init(amount: Float, seed: Int, brushRadius: Float) {
+        self.amount = amount
+        self.seed = seed
+        let thick = min(brushRadius / Float(StrokeEngine.sizeJitterLimit), 1)
+        frequency = 1.45 - 0.45 * thick
+    }
+
+    /// 削る深さの上限（px）。60% くらいまでは細い線が途切れない（100% ではところどころかすれる）。
+    /// 細い線は同じ割合だと 1px も荒れないので、割合を上げる（半径の 75% → 太い線で 45%）
+    func depth(radius: Float) -> Float {
+        let limit = Float(StrokeEngine.sizeJitterLimit)
+        let r = min(radius, limit)
+        return amount * (0.75 - 0.3 * r / limit) * r
+    }
+
+    /// 縁のぼかし幅に足す量（px）。細い線では薄くなりすぎないように抑える
+    func softening(radius: Float) -> Float {
+        min(amount, radius * 0.2)
+    }
+
+    /// 0...1。細かい波と少し大きい波を混ぜる（波が短いと、削る深さに対して急になり縁が尖る）
+    @inline(__always) func value(_ x: Int, _ y: Int) -> Float {
+        let v = octave(x, y, frequency / 4.9, 1) * 0.35 + octave(x, y, frequency / 11.2, 2) * 0.65
+        // 混ぜると 0.5 のまわりに集まるので広げる
+        return clamp01((v - 0.5) * 1.5 + 0.5)
+    }
+
+    @inline(__always) private func octave(_ x: Int, _ y: Int, _ freq: Float, _ salt: Int) -> Float {
+        let fx = Float(x) * freq, fy = Float(y) * freq
+        let x0 = Int(floor(fx)), y0 = Int(floor(fy))
+        let tx = fx - Float(x0), ty = fy - Float(y0)
+        let sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty)
+        let ox = x0 &+ seed &* 7919 &+ salt &* 131, oy = y0 &- seed &* 104_729 &+ salt &* 977
+        let a = pixelHash(ox, oy), b = pixelHash(ox &+ 1, oy)
+        let c = pixelHash(ox, oy &+ 1), d = pixelHash(ox &+ 1, oy &+ 1)
+        let top = a + (b - a) * sx, bottom = c + (d - c) * sx
+        return top + (bottom - top) * sy
+    }
+}
+
 // MARK: - ストロークバッファ
 
 public enum StrokeApplyMode: Sendable {
@@ -482,7 +538,7 @@ public final class StrokeBuffer: @unchecked Sendable {
 
     /// ダブを描画し、変更された矩形を返す
     @discardableResult
-    public func render(_ dab: Dab, tip: BrushTip, hardness: Float, roundness: Float, flow: Float) -> IntRect {
+    func render(_ dab: Dab, tip: BrushTip, hardness: Float, roundness: Float, flow: Float, edge: EdgeNoise? = nil) -> IntRect {
         guard dab.x.isFinite, dab.y.isFinite, dab.radius.isFinite, dab.alpha.isFinite,
               abs(dab.x) < 1e6, abs(dab.y) < 1e6, dab.radius < 1e5 else { return .zero }
         var radius = dab.radius
@@ -508,7 +564,8 @@ public final class StrokeBuffer: @unchecked Sendable {
         let lod = isRound ? 0 : tip.lod(forDiameter: radius * 2)
         let inv2R = 1 / (2 * radius)
         // 円形の縁のぼかし幅（最低 1px でアンチエイリアス）
-        let falloff = max(radius * (1 - clamp01(hardness)), 1)
+        let falloff = max(radius * (1 - clamp01(hardness)), 1 + (edge?.softening(radius: radius) ?? 0))
+        let depth = edge?.depth(radius: radius) ?? 0
         let smooth = hardness < 0.99
 
         for key in bb.tileKeys {
@@ -525,7 +582,12 @@ public final class StrokeBuffer: @unchecked Sendable {
                     var shape: Float
                     if isRound {
                         let d = (lx * lx + ly * ly).squareRoot()
-                        let tt = clamp01((radius + 0.5 - d) / falloff)
+                        var inside = radius + 0.5 - d
+                        // ノイズで変わるのは縁の近くだけ（内側は削っても濃度 1 のまま）
+                        if let edge, inside > 0, inside < falloff + depth {
+                            inside -= depth * edge.value(px, py)
+                        }
+                        let tt = clamp01(inside / falloff)
                         if tt <= 0 { continue }
                         shape = smooth ? tt * tt * (3 - 2 * tt) : tt
                     } else {
