@@ -177,9 +177,6 @@ struct BrushOptionsView: View {
                     LabeledSlider(label: "手ブレ補正", value: brush.smoothing, range: 0...1, scale: 100)
                     LabeledSlider(label: "筆圧のならし（入りの遅さ）", value: brush.pressureSmoothing, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "抜きの長さ", value: brush.liftTaper, range: 0...1, scale: 100, suffix: "%")
-                    LabeledSlider(label: "サイズ変化の滑らかさ", value: Binding(get: { 1 - (brush.wrappedValue.pressureSlope - 0.05) / 1.95 },
-                                                                        set: { brush.wrappedValue.pressureSlope = 0.05 + (1 - $0) * 1.95 }),
-                                  range: 0...1, scale: 100, suffix: "%")
                 }
                 .padding(4)
             }

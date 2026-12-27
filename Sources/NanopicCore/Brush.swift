@@ -36,6 +36,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     /// 筆圧カーブ（ガンマ）
     public var pressureGamma: Float = 1.0
     /// 筆圧変化の滑らかさ：サイズ変化の最大勾配（半径 px / 移動 px）
+    /// （筆圧のならしが先に効いてほとんど差が出ないので、画面には出さない）
     public var pressureSlope: Float = 0.45
     /// 筆圧のならし 0...1（大きいほど入りがゆっくりになり、筆圧の変化がなめらかになる。1 で時定数 40ms）
     public var pressureSmoothing: Float = 0.25
