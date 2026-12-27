@@ -346,6 +346,34 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(radii, [10])
     }
 
+    /// 画像の先端でも、線の芯が描画色の濃さまで届くこと。不透明度の上限は超えないこと
+    func testImageTipStrokeReachesFullDensity() {
+        func core(tip: String, size: Float, opacity: Float) -> Double {
+            let ed = Editor(width: 200, height: 60)
+            var b = BrushSettings.defaultPresets[0]
+            b.tipID = tip
+            b.size = size
+            b.opacity = opacity
+            ed.currentBrush = b
+            ed.mainColor = SIMD3(0, 0, 0)
+            for i in 0...32 {
+                let s = StrokeInput(x: 20 + Double(i) * 5, y: 30, pressure: 1, time: Double(i) / 120)
+                if i == 0 { ed.beginStroke(s, usePressure: false, zoom: 1) } else { ed.continueStroke(s) }
+            }
+            ed.endStroke()
+            let p = Compositor.compositeFull(ed.doc)
+            var sum = 0.0
+            for y in 29...30 { for x in 50..<150 { sum += Double(255 - Int(p[(y * 200 + x) * 4])) / 255 } }
+            return sum / 200
+        }
+        for tip in ["pencil", "chalk", "bristle", "flat"] {
+            for size in [5, 12, 30] as [Float] {
+                XCTAssertGreaterThan(core(tip: tip, size: size, opacity: 1), 0.95, "\(tip) \(size)")
+                XCTAssertLessThan(core(tip: tip, size: size, opacity: 0.5), 0.51, "\(tip) \(size)")
+            }
+        }
+    }
+
     /// 並べ替え後に dirty 範囲だけ再合成した結果が、全体を合成し直した結果と一致すること
     func testReorderDirtyRectIsSufficient() {
         let w = 400, h = 300

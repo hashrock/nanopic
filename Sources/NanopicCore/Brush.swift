@@ -21,7 +21,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     public var opacity: Float = 1
     public var opacityPressure = false
     public var minOpacityRatio: Float = 0.0
-    /// 1 ダブあたりの濃度（1 = 最大値合成、小さいほど重ね塗りで濃くなる）
+    /// 1 ダブあたりの濃度（円の先端では 1 = 最大値合成、小さいほど重ね塗りで濃くなる。画像の先端はいつも重ねるほど濃くなる）
     public var flow: Float = 1
     public var hardness: Float = 0.9
     /// ダブ間隔（直径比）
@@ -619,8 +619,12 @@ public final class StrokeBuffer: @unchecked Sendable {
                     let i = px - ox
                     var p = row[i]
                     let a0 = p.w
-                    if target > a0 {
-                        p.w = a0 + (target - a0) * flow
+                    if isRound {
+                        if target > a0 { p.w = a0 + (target - a0) * flow }
+                    } else if cap > a0 {
+                        // 画像の先端は濃淡があるので、最大値で合成すると先端の濃さで頭打ちになって線が薄くなる。
+                        // 上限（不透明度 × 筆圧）に向けて、重ねるほど濃くする
+                        p.w = a0 + (cap - a0) * shape * flow
                     }
                     // 色は被覆率に応じて新しい色へ寄せる
                     let w = a0 <= 0 ? 1 : clamp01(shape * flow)
