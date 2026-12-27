@@ -41,12 +41,12 @@ final class ObjectAndPickTests: XCTestCase {
     func testBrushPreview() throws {
         let ed = Editor(width: 10, height: 10)
         let b = ed.currentBrush
-        let r = try XCTUnwrap(BrushPreview.stroke(b, eraser: false, source: ed, width: 200, height: 80, color: SIMD3(0, 0, 0)))
+        let r = try XCTUnwrap(BrushPreview.stroke(b, eraser: false, tips: ed.tips, width: 200, height: 80, color: SIMD3(0, 0, 0)))
         XCTAssertEqual([r.image.width, r.image.height], [200, 80])
         XCTAssertEqual(r.scale, 1)
         var big = b
         big.size = 400
-        XCTAssertEqual(try XCTUnwrap(BrushPreview.stroke(big, eraser: false, source: ed, width: 200, height: 80, color: SIMD3(0, 0, 0))).scale,
+        XCTAssertEqual(try XCTUnwrap(BrushPreview.stroke(big, eraser: false, tips: ed.tips, width: 200, height: 80, color: SIMD3(0, 0, 0))).scale,
                        0.11, accuracy: 0.001)
         // 筆圧で太さが変わるブラシは、筆圧 0 で最小サイズ、1 で 100%
         var p = b

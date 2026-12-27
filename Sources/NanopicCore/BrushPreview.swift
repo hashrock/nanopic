@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// ブラシの設定の見本（ブラシの詳細に出す）。本物のブラシの処理で、筆圧を上げて下げる S 字のストロークを描く
+/// 画面の Editor には触らないので、別のスレッドから呼んでよい
 public enum BrushPreview {
     /// 筆圧（0...1）に対する太さ・不透明度の割合（StrokeEngine と同じ計算。ならし・抜きは入れない）
     public static func pressureResponse(_ b: BrushSettings, pressure p: Double) -> (size: Double, opacity: Double) {
@@ -19,10 +20,10 @@ public enum BrushPreview {
 
     /// S 字のストロークを描いた画像。大きすぎるブラシは縮めて描き、その倍率も返す。
     /// 色混ぜ・ぼかし・ゆがみ・消しゴムは下の絵がないと分からないので、2 色の帯を敷いてから描く
-    public static func stroke(_ brush: BrushSettings, eraser: Bool, source: Editor, width: Int, height: Int,
+    public static func stroke(_ brush: BrushSettings, eraser: Bool, tips: [BrushTip], width: Int, height: Int,
                               color: SIMD3<Float>) -> (image: CGImage, scale: Double)? {
         let ed = Editor(width: width, height: height)
-        ed.adoptToolState(from: source)
+        for tip in tips { ed.addTip(tip) }
         ed.tool = eraser ? .eraser : .brush
         var b = brush
         let maxSize = Float(height) * 0.55
@@ -61,9 +62,9 @@ public enum BrushPreview {
 
     /// 手ブレ補正・筆圧のならし・抜きの効きを見せる絵。
     /// じゃかじゃかと素早く往復させた同じ動きを、上は補正なし、下は今の設定で描く
-    public static func handling(_ brush: BrushSettings, source: Editor, width: Int, height: Int, color: SIMD3<Float>) -> CGImage? {
+    public static func handling(_ brush: BrushSettings, tips: [BrushTip], width: Int, height: Int, color: SIMD3<Float>) -> CGImage? {
         let ed = Editor(width: width, height: height)
-        ed.adoptToolState(from: source)
+        for tip in tips { ed.addTip(tip) }
         ed.tool = .brush
         ed.mainColor = color
         // 線の形だけを見せるので、消しゴムや色混ぜなどでも普通のブラシとして描く。太さは差が分かる範囲に収める

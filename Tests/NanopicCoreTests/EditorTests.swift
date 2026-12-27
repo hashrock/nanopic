@@ -376,11 +376,10 @@ final class EditorTests: XCTestCase {
 
     /// 線の補正の見本に、手ブレ補正・筆圧のならし・抜きの違いが出ること。同じ設定なら同じ絵になること
     func testHandlingPreviewShowsCorrection() {
-        let source = Editor(width: 10, height: 10)
         func draw(_ change: (inout BrushSettings) -> Void) -> Data? {
             var b = BrushSettings.defaultPresets[0]
             change(&b)
-            return BrushPreview.handling(b, source: source, width: 464, height: 240, color: SIMD3(0, 0, 0)).flatMap(ImageUtil.pngData)
+            return BrushPreview.handling(b, tips: BrushTip.builtins(), width: 464, height: 240, color: SIMD3(0, 0, 0)).flatMap(ImageUtil.pngData)
         }
         let base = draw { _ in }
         XCTAssertNotNil(base)
@@ -388,6 +387,21 @@ final class EditorTests: XCTestCase {
         XCTAssertNotEqual(base, draw { $0.smoothing = 0.8 })
         XCTAssertNotEqual(base, draw { $0.pressureSmoothing = 1 })
         XCTAssertNotEqual(base, draw { $0.liftTaper = 0 })
+    }
+
+    /// 見本は別のスレッドで同時に描いても、いつも同じ絵になること（画面では裏で描く）
+    func testPreviewRendersOffMainThread() async {
+        let tips = BrushTip.builtins()
+        let brushes = [BrushSettings.defaultPresets[0], BrushSettings.defaultPresets[4]]
+        @Sendable func draw(_ b: BrushSettings) -> Data? {
+            BrushPreview.stroke(b, eraser: false, tips: tips, width: 232, height: 84, color: SIMD3(0, 0, 0)).flatMap { ImageUtil.pngData($0.image) }
+        }
+        let expected = brushes.map(draw)
+        XCTAssertFalse(expected.contains(nil))
+        await withTaskGroup(of: (Int, Data?).self) { group in
+            for i in 0..<8 { group.addTask { (i % 2, draw(brushes[i % 2])) } }
+            for await (i, data) in group { XCTAssertEqual(data, expected[i]) }
+        }
     }
 
     /// 並べ替え後に dirty 範囲だけ再合成した結果が、全体を合成し直した結果と一致すること

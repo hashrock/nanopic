@@ -1,6 +1,28 @@
 import NanopicCore
 import SwiftUI
 
+/// 見本を裏で 1 枚ずつ描く。描いている間に設定が変わったら、終わってから最新の設定だけを描く
+/// （スライダーを動かし続けている間も、操作を止めずに見本が追いつく）
+@MainActor
+private final class LatestRenderer<Output: Sendable> {
+    private typealias Request = (render: @Sendable () -> Output, apply: @MainActor (Output) -> Void)
+    private var pending: Request?
+    private var isRunning = false
+
+    func request(_ render: @escaping @Sendable () -> Output, apply: @escaping @MainActor (Output) -> Void) {
+        pending = (render, apply)
+        guard !isRunning else { return }
+        isRunning = true
+        Task {
+            while let next = pending {
+                pending = nil
+                next.apply(await Task.detached(priority: .userInitiated, operation: next.render).value)
+            }
+            isRunning = false
+        }
+    }
+}
+
 /// ブラシの見本: 今の設定で、筆圧を上げて下げる S 字のストロークを描く（設定を変えるたびに描き直す）
 public struct BrushStrokePreview: View {
     let editor: Editor
@@ -8,6 +30,7 @@ public struct BrushStrokePreview: View {
     let eraser: Bool
     @State private var image: CGImage?
     @State private var scale = 1.0
+    @State private var renderer = LatestRenderer<(image: CGImage, scale: Double)?>()
 
     private struct Key: Equatable {
         var brush: BrushSettings
@@ -41,14 +64,14 @@ public struct BrushStrokePreview: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .task(id: Key(brush: brush, eraser: eraser, color: editor.mainColor)) {
-            // スライダーを動かしている間は描き直しを少し待つ
-            try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled else { return }
-            let r = BrushPreview.stroke(brush, eraser: eraser, source: editor, width: Int(Self.size.width * 2),
-                                        height: Int(Self.size.height * 2), color: editor.mainColor)
-            image = r?.image
-            scale = r?.scale ?? 1
+        .onChange(of: Key(brush: brush, eraser: eraser, color: editor.mainColor), initial: true) { _, key in
+            let tips = editor.tips, width = Int(Self.size.width * 2), height = Int(Self.size.height * 2)
+            renderer.request {
+                BrushPreview.stroke(key.brush, eraser: key.eraser, tips: tips, width: width, height: height, color: key.color)
+            } apply: { result in
+                image = result?.image
+                scale = result?.scale ?? 1
+            }
         }
     }
 }
@@ -58,6 +81,7 @@ public struct BrushHandlingPreview: View {
     let editor: Editor
     let brush: BrushSettings
     @State private var image: CGImage?
+    @State private var renderer = LatestRenderer<CGImage?>()
 
     private struct Key: Equatable {
         var brush: BrushSettings
@@ -86,12 +110,11 @@ public struct BrushHandlingPreview: View {
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
-        .task(id: Key(brush: brush, color: editor.mainColor)) {
-            // スライダーを動かしている間は描き直しを少し待つ
-            try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled else { return }
-            image = BrushPreview.handling(brush, source: editor, width: Int(Self.size.width * 2), height: Int(Self.size.height * 2),
-                                          color: editor.mainColor)
+        .onChange(of: Key(brush: brush, color: editor.mainColor), initial: true) { _, key in
+            let tips = editor.tips, width = Int(Self.size.width * 2), height = Int(Self.size.height * 2)
+            renderer.request {
+                BrushPreview.handling(key.brush, tips: tips, width: width, height: height, color: key.color)
+            } apply: { image = $0 }
         }
     }
 
