@@ -319,13 +319,16 @@ final class EditorTests: XCTestCase {
         }
         XCTAssertEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0.6))
         XCTAssertNotEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0))
-        for size in [5, 20] as [Float] {
-            let plain = draw(size: size, jitter: 0), rough = draw(size: size, jitter: 1)
-            for x in 25..<175 {
-                func column(_ p: [UInt8]) -> Int { (0..<100).reduce(0) { $0 + Int(p[($1 * 200 + x) * 4 + 3]) } }
-                XCTAssertLessThanOrEqual(column(rough), column(plain) + 255, "size \(size) x \(x)")
-                XCTAssertGreaterThan(column(rough), column(plain) / 4, "size \(size) x \(x)")
+        // 太さは保たれる（細い線が縮んで、だまになったり途切れたりしない）。紙が不透明なので、アルファではなく暗さで測る
+        for size in [3, 5, 7, 20] as [Float] {
+            let plain = draw(size: size, jitter: 0), rough = draw(size: size, jitter: 0.6)
+            func columns(_ p: [UInt8]) -> [Double] {
+                (25..<175).map { x in (0..<100).reduce(0.0) { $0 + Double(255 - Int(p[($1 * 200 + x) * 4])) } }
             }
+            let a = columns(plain), b = columns(rough)
+            XCTAssertGreaterThan(a.min()!, 0)
+            XCTAssertEqual(b.reduce(0, +) / a.reduce(0, +), 1, accuracy: 0.15, "size \(size)")
+            for (i, (p, r)) in zip(a, b).enumerated() { XCTAssertGreaterThan(r, p * 0.6, "size \(size) x \(i + 25)") }
         }
 
         var b = BrushSettings.defaultPresets[0]

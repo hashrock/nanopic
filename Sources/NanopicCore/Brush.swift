@@ -445,13 +445,16 @@ public struct Dab: Sendable {
 
 // MARK: - 輪郭のノイズ
 
-/// 円の先端の輪郭を荒らすノイズ。キャンバスの位置で決まるので、重なったダブがどれも同じ形に削られ、
-/// 円の跡が残らない（線の縁そのものが荒れる）。seed をストロークごとに変えて、重ね描きでは違う荒れ方にする
+/// 円の先端の輪郭を荒らすノイズ。縁を削るのではなく、画素の位置をキャンバス上のノイズで少しずらして円を読む。
+/// 削ると、細い線では上下の縁が同じノイズを受けて一緒に縮み、インクが弾かれてだまになったように見える。
+/// ずらす場合は、同じノイズを受けた縁は同じ向きに動くので、太さは保たれて輪郭だけが揺れる。
+/// ノイズは位置だけで決まるので、重なったダブがどれも同じ形になり、円の跡も残らない。
+/// seed をストロークごとに変えて、重ね描きでは違う荒れ方にする
 struct EdgeNoise {
     /// 0...1
     var amount: Float
     var seed: Int
-    /// 波の細かさの倍率。細いペンでは波を短くする（長いままだとざらつきではなく太さのうねりに見える）。
+    /// 波の細かさの倍率。細いペンでは波を短くする（線の太さより長い波は、輪郭ではなく線全体の揺れになる）。
     /// 重なったダブで同じノイズになるよう、筆圧で変わる太さではなくブラシのサイズで決める
     private let frequency: Float
 
@@ -459,15 +462,14 @@ struct EdgeNoise {
         self.amount = amount
         self.seed = seed
         let thick = min(brushRadius / Float(StrokeEngine.sizeJitterLimit), 1)
-        frequency = 1.45 - 0.45 * thick
+        frequency = 1.8 - 0.8 * thick
     }
 
-    /// 削る深さの上限（px）。60% くらいまでは細い線が途切れない（100% ではところどころかすれる）。
-    /// 細い線は同じ割合だと 1px も荒れないので、割合を上げる（半径の 75% → 太い線で 45%）
-    func depth(radius: Float) -> Float {
+    /// 縦・横それぞれにずらす量の上限（px）。細い線ほど半径に対する割合を上げる
+    func shift(radius: Float) -> Float {
         let limit = Float(StrokeEngine.sizeJitterLimit)
         let r = min(radius, limit)
-        return amount * (0.75 - 0.3 * r / limit) * r
+        return amount * (0.38 - 0.2 * r / limit) * r
     }
 
     /// 縁のぼかし幅に足す量（px）。細い線では薄くなりすぎないように抑える
@@ -475,11 +477,16 @@ struct EdgeNoise {
         min(amount, radius * 0.2)
     }
 
-    /// 0...1。細かい波と少し大きい波を混ぜる（波が短いと、削る深さに対して急になり縁が尖る）
-    @inline(__always) func value(_ x: Int, _ y: Int) -> Float {
-        let v = octave(x, y, frequency / 4.9, 1) * 0.35 + octave(x, y, frequency / 11.2, 2) * 0.65
+    /// 画素をずらす向きと量。縦・横それぞれ -1...1
+    @inline(__always) func offset(_ x: Int, _ y: Int) -> SIMD2<Float> {
+        SIMD2(value(x, y, 0), value(x, y, 10))
+    }
+
+    /// 細かい波と少し大きい波を混ぜる（波が短いと、ずらす量に対して急になり縁が尖る）
+    @inline(__always) private func value(_ x: Int, _ y: Int, _ salt: Int) -> Float {
+        let v = octave(x, y, frequency / 4.9, salt + 1) * 0.35 + octave(x, y, frequency / 11.2, salt + 2) * 0.65
         // 混ぜると 0.5 のまわりに集まるので広げる
-        return clamp01((v - 0.5) * 1.5 + 0.5)
+        return min(max((v - 0.5) * 3, -1), 1)
     }
 
     @inline(__always) private func octave(_ x: Int, _ y: Int, _ freq: Float, _ salt: Int) -> Float {
@@ -549,7 +556,10 @@ public final class StrokeBuffer: @unchecked Sendable {
             radius = 0.5
         }
         if cap <= 0.0005 { return .zero }
-        let extent = radius + 1.5
+        let shift = edge?.shift(radius: radius) ?? 0
+        // 縦と横に shift ずつずれるので、斜めには最大 √2 倍動く
+        let reach = shift * 1.415
+        let extent = radius + 1.5 + reach
         let bb = IntRect(minX: Int(floor(dab.x - extent)), minY: Int(floor(dab.y - extent)),
                          maxX: Int(ceil(dab.x + extent)), maxY: Int(ceil(dab.y + extent)))
             .intersection(IntRect(x: 0, y: 0, width: width, height: height))
@@ -565,7 +575,6 @@ public final class StrokeBuffer: @unchecked Sendable {
         let inv2R = 1 / (2 * radius)
         // 円形の縁のぼかし幅（最低 1px でアンチエイリアス）
         let falloff = max(radius * (1 - clamp01(hardness)), 1 + (edge?.softening(radius: radius) ?? 0))
-        let depth = edge?.depth(radius: radius) ?? 0
         let smooth = hardness < 0.99
 
         for key in bb.tileKeys {
@@ -577,17 +586,20 @@ public final class StrokeBuffer: @unchecked Sendable {
                 let row = t + (py - oy) * kTileSize
                 for px in tr.minX..<tr.maxX {
                     let dx = Float(px) + 0.5 - dab.x
-                    let lx = dx * cosA + dy * sinA
-                    let ly = (-dx * sinA + dy * cosA) * invRound
+                    var lx = dx * cosA + dy * sinA
+                    var ly = (-dx * sinA + dy * cosA) * invRound
                     var shape: Float
                     if isRound {
-                        let d = (lx * lx + ly * ly).squareRoot()
-                        var inside = radius + 0.5 - d
-                        // ノイズで変わるのは縁の近くだけ（内側は削っても濃度 1 のまま）
-                        if let edge, inside > 0, inside < falloff + depth {
-                            inside -= depth * edge.value(px, py)
+                        var d = (lx * lx + ly * ly).squareRoot()
+                        // ずらして結果が変わるのは縁の近くだけ（扁平な先端では短い向きの距離が invRound 倍になる）
+                        if let edge, abs(radius + 0.5 - d) < falloff + reach * max(invRound, 1) {
+                            let o = edge.offset(px, py) * shift
+                            let sx = dx + o.x, sy = dy + o.y
+                            lx = sx * cosA + sy * sinA
+                            ly = (-sx * sinA + sy * cosA) * invRound
+                            d = (lx * lx + ly * ly).squareRoot()
                         }
-                        let tt = clamp01(inside / falloff)
+                        let tt = clamp01((radius + 0.5 - d) / falloff)
                         if tt <= 0 { continue }
                         shape = smooth ? tt * tt * (3 - 2 * tt) : tt
                     } else {
