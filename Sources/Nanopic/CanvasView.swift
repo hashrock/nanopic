@@ -831,7 +831,7 @@ final class OverlayView: NSView {
         }
 
         // ブラシカーソル
-        if let mp = canvas.mouseViewPoint {
+        if canvas.state.showsBrushCursor, let mp = canvas.mouseViewPoint {
             let tool = canvas.effectiveTool(NSEvent.modifierFlags)
             if tool == .brush || tool == .eraser {
                 let r = CGFloat(editor.currentBrush.size) / 2 * canvas.zoom

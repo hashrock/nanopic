@@ -2029,6 +2029,16 @@
         }
       }
     },
+    "ブラシの大きさの円を表示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Brush Size Outline"
+          }
+        }
+      }
+    },
     "ブラシの種類" : {
       "localizations" : {
         "en" : {

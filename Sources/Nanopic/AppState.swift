@@ -30,6 +30,13 @@ final class AppState {
     @ObservationIgnored var statusToken: UUID?
     /// 描くモード／リグモード
     var mode = WorkMode.draw
+    /// カーソルの位置に、ブラシの大きさの円を出す
+    var showsBrushCursor = UserDefaults.standard.object(forKey: "brushCursor") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showsBrushCursor, forKey: "brushCursor")
+            canvasView?.requestDisplay()
+        }
+    }
     /// 描くモードでもタイムラインを出す（パラパラ用）。リグモードではいつも出す。起動したときはいつも閉じている
     var showsTimelineInDraw = false {
         didSet {

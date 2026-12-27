@@ -85,6 +85,10 @@ final class PadState {
             canvas?.updateGestureConfiguration()
         }
     }
+    /// ペンの位置に、ブラシの大きさの円を出す
+    var showsBrushCursor = UserDefaults.standard.object(forKey: "pad.brushCursor") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsBrushCursor, forKey: "pad.brushCursor") }
+    }
     /// アプリを離れるとき（ほかのアプリに切り替えた・コントロールセンターを出したなど）に、開いている書類を自動で保存する
     var autosaveEnabled = UserDefaults.standard.object(forKey: "pad.autosave") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autosaveEnabled, forKey: "pad.autosave") }

@@ -172,7 +172,12 @@ struct BrushSettingsPanel: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            // 一覧をスクロールしても見えるように、上に固定する
+            BrushStrokePreview(editor: editor, brush: brush.wrappedValue, eraser: isEraser)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            Divider()
             List {
                 Section("基本") {
                     SizeSlider(size: brush.size)

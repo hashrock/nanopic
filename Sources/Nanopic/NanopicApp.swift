@@ -479,6 +479,7 @@ struct AppCommands: Commands {
                 Button("ページを足す") { state.addPage() }
                 Button("ページを複製") { state.duplicatePage() }
             }
+            Toggle("ブラシの大きさの円を表示", isOn: Binding(get: { state.showsBrushCursor }, set: { state.showsBrushCursor = $0 }))
             Menu("パネル") {
                 ForEach(PanelKind.allCases) { kind in
                     Toggle(kind.title, isOn: Binding(get: { state.panelLayout[kind].visible }, set: { state.panelLayout[kind].visible = $0 }))

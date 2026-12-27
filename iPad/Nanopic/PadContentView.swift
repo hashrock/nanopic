@@ -337,6 +337,9 @@ struct PadContentView: View {
                 Toggle(isOn: Binding(get: { state.fingerDrawing }, set: { state.fingerDrawing = $0 })) {
                     Label("指で描く", systemImage: "hand.point.up.left")
                 }
+                Toggle(isOn: Binding(get: { state.showsBrushCursor }, set: { state.showsBrushCursor = $0 })) {
+                    Label("ブラシの大きさの円を表示", systemImage: "circle.dashed")
+                }
                 Toggle(isOn: Binding(get: { state.autosaveEnabled }, set: { state.autosaveEnabled = $0 })) {
                     Label("アプリを離れるときに自動保存", systemImage: "clock.arrow.circlepath")
                 }

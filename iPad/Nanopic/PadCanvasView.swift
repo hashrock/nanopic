@@ -709,7 +709,7 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
     }
 
     private func updateCursor(at vp: CGPoint, visible: Bool) {
-        guard visible, [.brush, .eraser].contains(editor.tool) else {
+        guard visible, state.showsBrushCursor, [.brush, .eraser].contains(editor.tool) else {
             cursor.isHidden = true
             return
         }
