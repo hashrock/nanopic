@@ -52,9 +52,8 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     /// サイズのランダム。円の先端では輪郭をノイズで荒らす（EdgeNoise）。画像の先端と色混ぜ・ぼかし・ゆがみでは、
     /// ダブごとに最大この割合だけ小さくする。どちらも大きいペンでは量が頭打ちになる
     public var sizeJitter: Float = 0
-    /// 輪郭のノイズの周期の倍率（1 = ブラシのサイズに合わせた標準の長さ）。輪郭をノイズで荒らすブラシだけで効く
-    public var sizeJitterPeriod: Float = 1
-    public static let sizeJitterPeriodRange: ClosedRange<Float> = 0.5...4
+    /// 輪郭のノイズの細かさ 0...1（大きいほど波が短い）。輪郭をノイズで荒らすブラシだけで効く
+    public var sizeJitterFineness: Float = 0.5
     /// ぼかし 0...1（ブラシの下を周囲の平均に近づける）
     public var blurAmount: Float = 0
     /// ゆがみ: 前方（ブラシの進行方向に画素を押し出す）0...1
@@ -70,7 +69,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
 
     /// サイズのランダムを、ダブの大きさではなく輪郭のノイズで表すブラシ（ダブごとに変えると円の連なりに見える）
     var roughensEdge: Bool { sizeJitter > 0 && supportsEdgeNoise }
-    /// 輪郭のノイズを使える種類のブラシか（周期の設定を出すかどうか）
+    /// 輪郭のノイズを使える種類のブラシか（細かさの設定を出すかどうか）
     public var supportsEdgeNoise: Bool { tipID == "round" && !isDirect }
 
     public init(name: String) {
@@ -80,7 +79,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, name, kind, size, sizePressure, minSizeRatio, opacity, opacityPressure, minOpacityRatio, flow, hardness
         case spacing, tipID, angle, followDirection, roundness, smoothing, pressureGamma, pressureSlope, pressureSmoothing, liftTaper
-        case mixEnabled, paintAmount, colorStretch, angleJitter, sizeJitter, sizeJitterPeriod
+        case mixEnabled, paintAmount, colorStretch, angleJitter, sizeJitter, sizeJitterFineness
         case blurAmount, warpPush, warpRadial, warpTwist
     }
 
@@ -115,7 +114,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
         colorStretch = try v(.colorStretch, d.colorStretch)
         angleJitter = try v(.angleJitter, d.angleJitter)
         sizeJitter = try v(.sizeJitter, d.sizeJitter)
-        sizeJitterPeriod = try v(.sizeJitterPeriod, d.sizeJitterPeriod)
+        sizeJitterFineness = try v(.sizeJitterFineness, d.sizeJitterFineness)
         blurAmount = try v(.blurAmount, d.blurAmount)
         warpPush = try v(.warpPush, d.warpPush)
         warpRadial = try v(.warpRadial, d.warpRadial)
@@ -132,7 +131,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
             && a.pressureSmoothing == b.pressureSmoothing && a.liftTaper == b.liftTaper
             && a.mixEnabled == b.mixEnabled && a.paintAmount == b.paintAmount && a.colorStretch == b.colorStretch
             && a.angleJitter == b.angleJitter && a.sizeJitter == b.sizeJitter
-            && a.sizeJitterPeriod == b.sizeJitterPeriod
+            && a.sizeJitterFineness == b.sizeJitterFineness
             && a.blurAmount == b.blurAmount && a.warpPush == b.warpPush
             && a.warpRadial == b.warpRadial && a.warpTwist == b.warpTwist
     }
@@ -465,12 +464,14 @@ struct EdgeNoise {
     /// 重なったダブで同じノイズになるよう、筆圧で変わる太さではなくブラシのサイズで決める
     private let frequency: Float
 
-    init(amount: Float, seed: Int, brushRadius: Float, period: Float = 1) {
+    init(amount: Float, seed: Int, brushRadius: Float, fineness: Float) {
         self.amount = amount
         self.seed = seed
         let thick = min(brushRadius / Float(StrokeEngine.sizeJitterLimit), 1)
-        let range = BrushSettings.sizeJitterPeriodRange
-        frequency = (1.8 - 0.8 * thick) / min(max(period, range.lowerBound), range.upperBound)
+        // 波の長さの倍率。細かさ 0 で 1、0.5 で 0.5、1 で 0.1 を通る曲線
+        let f = clamp01(fineness)
+        let period = 1 - 1.1 * f + 0.2 * f * f
+        frequency = (1.8 - 0.8 * thick) / period
     }
 
     /// 縦・横それぞれにずらす量の上限（px）。細い線ほど半径に対する割合を上げる

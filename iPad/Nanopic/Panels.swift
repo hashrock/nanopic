@@ -178,7 +178,7 @@ struct BrushSettingsPanel: View {
                     SizeSlider(size: brush.size)
                     LabeledSlider(label: "サイズのランダム（強さ）", value: brush.sizeJitter, range: 0...1, scale: 100, suffix: "%")
                     if brush.wrappedValue.supportsEdgeNoise {
-                        LabeledSlider(label: "サイズのランダム（周期）", value: brush.sizeJitterPeriod, range: BrushSettings.sizeJitterPeriodRange, scale: 100, suffix: "%")
+                        LabeledSlider(label: "サイズのランダム（細かさ）", value: brush.sizeJitterFineness, range: 0...1, scale: 100, suffix: "%")
                     }
                     LabeledSlider(label: "不透明度", value: brush.opacity, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "硬さ", value: brush.hardness, range: 0...1, scale: 100, suffix: "%")
