@@ -304,14 +304,15 @@ final class EditorTests: XCTestCase {
 
     /// 円の先端のサイズのランダムは、ダブの大きさを変えずに輪郭だけを荒らすこと。同じ入力なら同じ画素で、線は途切れない
     func testRoundSizeJitterRoughensEdgeOnly() {
-        func draw(size: Float, jitter: Float, startY: Double = 50) -> [UInt8] {
+        func draw(size: Float, jitter: Float, period: Float = 1) -> [UInt8] {
             let ed = Editor(width: 200, height: 100)
             var b = BrushSettings.defaultPresets[0]
             b.size = size
             b.sizeJitter = jitter
+            b.sizeJitterPeriod = period
             ed.currentBrush = b
             for i in 0...40 {
-                let s = StrokeInput(x: 20 + Double(i) * 4, y: startY, pressure: 1, time: Double(i) / 100)
+                let s = StrokeInput(x: 20 + Double(i) * 4, y: 50, pressure: 1, time: Double(i) / 100)
                 if i == 0 { ed.beginStroke(s, usePressure: false, zoom: 1) } else { ed.continueStroke(s) }
             }
             ed.endStroke()
@@ -319,6 +320,8 @@ final class EditorTests: XCTestCase {
         }
         XCTAssertEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0.6))
         XCTAssertNotEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0))
+        XCTAssertNotEqual(draw(size: 20, jitter: 0.6), draw(size: 20, jitter: 0.6, period: 2))
+        XCTAssertEqual(draw(size: 20, jitter: 0), draw(size: 20, jitter: 0, period: 2))
         // 太さは保たれる（細い線が縮んで、だまになったり途切れたりしない）。紙が不透明なので、アルファではなく暗さで測る
         for size in [3, 5, 7, 20] as [Float] {
             let plain = draw(size: size, jitter: 0), rough = draw(size: size, jitter: 0.6)
@@ -676,9 +679,14 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(b[0].name, "古いペン")
         XCTAssertEqual(b[0].size, 12)
         XCTAssertEqual(b[0].sizeJitter, 0)
+        XCTAssertEqual(b[0].sizeJitterPeriod, 1)
         XCTAssertEqual(b[0].spacing, BrushSettings(name: "").spacing)
         // 往復
         let again = try JSONDecoder().decode([BrushSettings].self, from: JSONEncoder().encode(b))
         XCTAssertEqual(again, b)
+        var edited = b[0]
+        edited.sizeJitterPeriod = 2.5
+        XCTAssertNotEqual(edited, b[0])
+        XCTAssertEqual(try JSONDecoder().decode(BrushSettings.self, from: JSONEncoder().encode(edited)), edited)
     }
 }

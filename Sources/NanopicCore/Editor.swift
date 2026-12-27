@@ -572,7 +572,8 @@ public final class Editor {
         }
         strokeDabCount = 0
         let seed = StrokeEngine.seed(for: input)
-        strokeEdge = brush.roughensEdge ? EdgeNoise(amount: clamp01(brush.sizeJitter), seed: seed, brushRadius: brush.size / 2) : nil
+        strokeEdge = brush.roughensEdge ? EdgeNoise(amount: clamp01(brush.sizeJitter), seed: seed, brushRadius: brush.size / 2,
+                                                      period: brush.sizeJitterPeriod) : nil
         let e = StrokeEngine(brush: brush, usePressure: usePressure, zoom: zoom, seed: seed)
         if brush.kind == .brush && (brush.warpRadial != 0 || brush.warpTwist != 0) {
             e.continuousInterval = 1.0 / 60

@@ -1157,12 +1157,22 @@
         }
       }
     },
-    "サイズのランダム" : {
+    "サイズのランダム（周期）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Size Jitter"
+            "value" : "Size Jitter Period"
+          }
+        }
+      }
+    },
+    "サイズのランダム（強さ）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size Jitter Strength"
           }
         }
       }
