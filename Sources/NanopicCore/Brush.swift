@@ -374,9 +374,10 @@ public final class BrushTip: @unchecked Sendable, Identifiable {
 
     // MARK: 組み込み先端
 
-    public static func builtins() -> [BrushTip] {
-        [BrushTip(roundTip: ()), pencilTip(), chalkTip(), bristleTip(), flatTip(), sprayTip()]
-    }
+    /// 組み込みの先端。作るのに時間がかかり、中身は変わらないので、一度作ったものを使い回す（見本を描くたびに Editor を作るため）
+    public static func builtins() -> [BrushTip] { sharedBuiltins }
+
+    private static let sharedBuiltins = [BrushTip(roundTip: ()), pencilTip(), chalkTip(), bristleTip(), flatTip(), sprayTip()]
 
     private static func noise(_ x: Int, _ y: Int, _ seed: Int) -> Float {
         pixelHash(x &+ seed &* 7919, y &- seed &* 104_729)

@@ -374,6 +374,22 @@ final class EditorTests: XCTestCase {
         }
     }
 
+    /// 線の補正の見本に、手ブレ補正・筆圧のならし・抜きの違いが出ること。同じ設定なら同じ絵になること
+    func testHandlingPreviewShowsCorrection() {
+        let source = Editor(width: 10, height: 10)
+        func draw(_ change: (inout BrushSettings) -> Void) -> Data? {
+            var b = BrushSettings.defaultPresets[0]
+            change(&b)
+            return BrushPreview.handling(b, source: source, width: 464, height: 200, color: SIMD3(0, 0, 0)).flatMap(ImageUtil.pngData)
+        }
+        let base = draw { _ in }
+        XCTAssertNotNil(base)
+        XCTAssertEqual(base, draw { _ in })
+        XCTAssertNotEqual(base, draw { $0.smoothing = 0.8 })
+        XCTAssertNotEqual(base, draw { $0.pressureSmoothing = 1 })
+        XCTAssertNotEqual(base, draw { $0.liftTaper = 0 })
+    }
+
     /// 並べ替え後に dirty 範囲だけ再合成した結果が、全体を合成し直した結果と一致すること
     func testReorderDirtyRectIsSufficient() {
         let w = 400, h = 300

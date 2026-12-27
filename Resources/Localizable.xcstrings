@@ -2530,6 +2530,16 @@
         }
       }
     },
+    "今の設定" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Settings"
+          }
+        }
+      }
+    },
     "他レイヤーを参照" : {
       "localizations" : {
         "en" : {
@@ -3422,6 +3432,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Roundness"
+          }
+        }
+      }
+    },
+    "手が揺れて筆圧も急に変わる線を、どれだけ整えるか" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much to steady a line drawn with a shaky hand and sudden pressure changes"
           }
         }
       }
@@ -4379,6 +4399,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Linear"
+          }
+        }
+      }
+    },
+    "線の補正" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stroke Correction"
+          }
+        }
+      }
+    },
+    "補正なし" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uncorrected"
           }
         }
       }

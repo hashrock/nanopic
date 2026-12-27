@@ -189,7 +189,6 @@ struct BrushSettingsPanel: View {
                     LabeledSlider(label: "硬さ", value: brush.hardness, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "濃度（フロー）", value: brush.flow, range: 0.01...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "間隔", value: brush.spacing, range: 0.02...1, scale: 100, suffix: "%")
-                    LabeledSlider(label: "手ブレ補正", value: brush.smoothing, range: 0...1, scale: 100)
                 }
                 Section("筆圧") {
                     Toggle("サイズに影響", isOn: brush.sizePressure)
@@ -203,11 +202,19 @@ struct BrushSettingsPanel: View {
                     LabeledSlider(label: "筆圧カーブ（硬↔軟）", value: Binding(get: { log2(brush.wrappedValue.pressureGamma) },
                                                                           set: { brush.wrappedValue.pressureGamma = pow(2, $0) }),
                                   range: -2...2, format: "%.2f")
+                }
+                Section {
+                    BrushHandlingPreview(editor: editor, brush: brush.wrappedValue)
+                    LabeledSlider(label: "手ブレ補正", value: brush.smoothing, range: 0...1, scale: 100)
                     LabeledSlider(label: "筆圧のならし（入りの遅さ）", value: brush.pressureSmoothing, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "抜きの長さ", value: brush.liftTaper, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "サイズ変化の滑らかさ", value: Binding(get: { 1 - (brush.wrappedValue.pressureSlope - 0.05) / 1.95 },
                                                                       set: { brush.wrappedValue.pressureSlope = 0.05 + (1 - $0) * 1.95 }),
                                   range: 0...1, scale: 100, suffix: "%")
+                } header: {
+                    Text("線の補正")
+                } footer: {
+                    Text("手が揺れて筆圧も急に変わる線を、どれだけ整えるか")
                 }
                 Section("ブラシ先端") {
                     tipGrid
