@@ -59,7 +59,7 @@ public enum BrushPreview {
         return ed.flattenedImage().map { ($0, scale) }
     }
 
-    /// 手ブレ補正・筆圧のならし・抜き・サイズ変化の滑らかさの効きを見せる絵。
+    /// 手ブレ補正・筆圧のならし・抜きの効きを見せる絵。
     /// 手が揺れて筆圧も急に変わる同じ動きを、上は補正なし、下は今の設定で描く
     public static func handling(_ brush: BrushSettings, source: Editor, width: Int, height: Int, color: SIMD3<Float>) -> CGImage? {
         let ed = Editor(width: width, height: height)
