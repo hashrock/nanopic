@@ -21,7 +21,7 @@ public struct BrushSettings: Codable, Identifiable, Equatable, Sendable {
     public var opacity: Float = 1
     public var opacityPressure = false
     public var minOpacityRatio: Float = 0.0
-    /// 1 ダブあたりの濃度（円の先端では 1 = 最大値合成、小さいほど重ね塗りで濃くなる。画像の先端はいつも重ねるほど濃くなる）
+    /// 1 ダブあたりの濃度（1 = 最大値合成、小さいほど重ね塗りで濃くなる）
     public var flow: Float = 1
     public var hardness: Float = 0.9
     /// ダブ間隔（直径比）
@@ -244,7 +244,28 @@ public final class BrushTip: @unchecked Sendable, Identifiable {
             cur = next
             s = ns
         }
-        levels = lv
+        levels = Self.keepingDensity(lv)
+    }
+
+    /// 縮小した段の濃さを、元の画像にそろえる。粒のある先端を縮めると白黒が平均されて灰色になり、
+    /// 細い線が薄くなるため。元の画像（いちばん大きい段）と、もともと一様な濃さの先端は変わらない
+    private static func keepingDensity(_ lv: [(Int, [Float])]) -> [(size: Int, data: [Float])] {
+        // 描かれている画素のうち濃いほうから 1/4 の濃さを、その段の濃さとみなす
+        func density(_ px: [Float]) -> Float {
+            let inked = px.filter { $0 > 0.02 }.sorted()
+            return inked.isEmpty ? 0 : inked[inked.count * 3 / 4]
+        }
+        guard let first = lv.first else { return [] }
+        let base = density(first.1)
+        var gain: Float = 1
+        return lv.enumerated().map { i, level in
+            // 4px より小さい段は画素が少なく濃さを測れないので、手前の段の倍率を使う
+            if i > 0, level.0 >= 4 {
+                let d = density(level.1)
+                gain = d > 0 ? min(max(base / d, 1), 4) : 1
+            }
+            return (level.0, i == 0 ? level.1 : level.1.map { min($0 * gain, 1) })
+        }
     }
 
     /// 画像ファイルから読み込む（透明部分があればアルファ、なければ輝度の反転を濃度とする）
@@ -405,7 +426,7 @@ public final class BrushTip: @unchecked Sendable, Identifiable {
             let r = sqrt(u * u * 1.0 + v * v * 1.0)
             let bristle = valueNoise(Float(x) / 3.5, 0.5, 21)
             let edge = clamp01((0.92 - r) / 0.1)
-            return edge * (0.35 + 0.65 * clamp01((bristle - 0.2) * 1.6))
+            return edge * (0.3 + 0.7 * clamp01((bristle - 0.2) * 2.4))
         }
     }
 
@@ -619,12 +640,8 @@ public final class StrokeBuffer: @unchecked Sendable {
                     let i = px - ox
                     var p = row[i]
                     let a0 = p.w
-                    if isRound {
-                        if target > a0 { p.w = a0 + (target - a0) * flow }
-                    } else if cap > a0 {
-                        // 画像の先端は濃淡があるので、最大値で合成すると先端の濃さで頭打ちになって線が薄くなる。
-                        // 上限（不透明度 × 筆圧）に向けて、重ねるほど濃くする
-                        p.w = a0 + (cap - a0) * shape * flow
+                    if target > a0 {
+                        p.w = a0 + (target - a0) * flow
                     }
                     // 色は被覆率に応じて新しい色へ寄せる
                     let w = a0 <= 0 ? 1 : clamp01(shape * flow)
