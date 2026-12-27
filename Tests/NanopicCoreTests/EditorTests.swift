@@ -380,7 +380,7 @@ final class EditorTests: XCTestCase {
         func draw(_ change: (inout BrushSettings) -> Void) -> Data? {
             var b = BrushSettings.defaultPresets[0]
             change(&b)
-            return BrushPreview.handling(b, source: source, width: 464, height: 200, color: SIMD3(0, 0, 0)).flatMap(ImageUtil.pngData)
+            return BrushPreview.handling(b, source: source, width: 464, height: 240, color: SIMD3(0, 0, 0)).flatMap(ImageUtil.pngData)
         }
         let base = draw { _ in }
         XCTAssertNotNil(base)

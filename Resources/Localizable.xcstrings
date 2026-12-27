@@ -3426,12 +3426,12 @@
         }
       }
     },
-    "手が揺れて筆圧も急に変わる線を、どれだけ整えるか" : {
+    "素早く往復させた線を、どれだけ整えるか" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How much to steady a line drawn with a shaky hand and sudden pressure changes"
+            "value" : "How much to steady a quick back-and-forth scribble"
           }
         }
       }

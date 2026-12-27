@@ -53,7 +53,7 @@ public struct BrushStrokePreview: View {
     }
 }
 
-/// 線の補正の見本: 手が揺れて筆圧も急に変わる同じ動きを、補正なしと今の設定で描いて並べる（設定を変えるたびに描き直す）
+/// 線の補正の見本: じゃかじゃかと往復させた同じ動きを、補正なしと今の設定で描いて並べる（設定を変えるたびに描き直す）
 public struct BrushHandlingPreview: View {
     let editor: Editor
     let brush: BrushSettings
@@ -64,7 +64,7 @@ public struct BrushHandlingPreview: View {
         var color: SIMD3<Float>
     }
 
-    private static let size = CGSize(width: 232, height: 100)
+    private static let size = CGSize(width: 232, height: 120)
 
     public init(editor: Editor, brush: BrushSettings) {
         self.editor = editor

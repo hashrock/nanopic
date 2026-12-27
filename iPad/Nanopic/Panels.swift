@@ -211,7 +211,7 @@ struct BrushSettingsPanel: View {
                 } header: {
                     Text("線の補正")
                 } footer: {
-                    Text("手が揺れて筆圧も急に変わる線を、どれだけ整えるか")
+                    Text("素早く往復させた線を、どれだけ整えるか")
                 }
                 Section("ブラシ先端") {
                     tipGrid

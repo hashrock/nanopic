@@ -172,7 +172,7 @@ struct BrushOptionsView: View {
 
             GroupBox("線の補正") {
                 VStack(alignment: .leading, spacing: 6) {
-                    categoryNote("手が揺れて筆圧も急に変わる線を、どれだけ整えるか")
+                    categoryNote("素早く往復させた線を、どれだけ整えるか")
                     BrushHandlingPreview(editor: editor, brush: brush.wrappedValue)
                     LabeledSlider(label: "手ブレ補正", value: brush.smoothing, range: 0...1, scale: 100)
                     LabeledSlider(label: "筆圧のならし（入りの遅さ）", value: brush.pressureSmoothing, range: 0...1, scale: 100, suffix: "%")

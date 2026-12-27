@@ -60,7 +60,7 @@ public enum BrushPreview {
     }
 
     /// 手ブレ補正・筆圧のならし・抜きの効きを見せる絵。
-    /// 手が揺れて筆圧も急に変わる同じ動きを、上は補正なし、下は今の設定で描く
+    /// じゃかじゃかと素早く往復させた同じ動きを、上は補正なし、下は今の設定で描く
     public static func handling(_ brush: BrushSettings, source: Editor, width: Int, height: Int, color: SIMD3<Float>) -> CGImage? {
         let ed = Editor(width: width, height: height)
         ed.adoptToolState(from: source)
@@ -72,7 +72,7 @@ public enum BrushPreview {
         b.mixEnabled = false
         b.blurAmount = 0
         b.warpPush = 0; b.warpRadial = 0; b.warpTwist = 0
-        b.size = min(max(b.size, Float(height) * 0.09), Float(height) * 0.15)
+        b.size = min(max(b.size, Float(height) * 0.035), Float(height) * 0.055)
         var raw = b
         raw.smoothing = 0
         raw.pressureSmoothing = 0
@@ -80,7 +80,7 @@ public enum BrushPreview {
         raw.pressureSlope = 2
         for (i, setting) in [raw, b].enumerated() {
             ed.currentBrush = setting
-            let samples = shakySamples(width: Double(width), centerY: Double(height) * (i == 0 ? 0.3 : 0.79), amplitude: Double(height) * 0.07)
+            let samples = scribbleSamples(width: Double(width), centerY: Double(height) * (i == 0 ? 0.29 : 0.79), amplitude: Double(height) * 0.15)
             // 画面には半分の大きさで出すので、手ブレ補正の速さの基準（画面上の速さ）もそれに合わせる
             guard ed.beginStroke(samples[0], usePressure: true, zoom: 0.5) else { return nil }
             for s in samples.dropFirst() { ed.continueStroke(s) }
@@ -89,19 +89,27 @@ public enum BrushPreview {
         return ed.flattenedImage()
     }
 
-    /// 揺れる手の動き（毎回同じ）。いきなり強く入り、途中で急に弱く・強くなり、強いまま離す。
-    /// 筆圧のならしや抜きは時間で決まるので、さっと引く線の速さにして効きを見やすくする
-    static func shakySamples(width: Double, centerY: Double, amplitude: Double) -> [StrokeInput] {
-        let x0 = width * 0.06, x1 = width * 0.94
-        let rate = 240.0, duration = 0.55
+    /// じゃかじゃかと上下に往復させる手の動き（毎回同じ）。いきなり強く入り、下ろすときは強く、上げるときは弱く、強いまま離す。
+    /// 往復の高さは少しばらつかせ、細かい手の震えも足す
+    static func scribbleSamples(width: Double, centerY: Double, amplitude: Double) -> [StrokeInput] {
+        let x0 = width * 0.08, x1 = width * 0.9
+        let rate = 240.0, duration = 2.2
+        /// 上げ下げの回数。奇数にして、強く下ろして終わる
+        let legs = 23
+        let heights = [1.0, 0.85, 1.1, 0.95, 0.8, 1.05, 0.9]
         let n = Int(duration * rate)
         return (0...n).map { i in
             let u = Double(i) / Double(n), t = Double(i) / rate
-            let shakeY = 3 * sin(2 * .pi * 15 * t) + 1.5 * sin(2 * .pi * 23 * t + 1)
-            let shakeX = 1.5 * sin(2 * .pi * 13 * t + 2)
-            var p = (0.38..<0.56).contains(u) ? 0.2 : 0.92
-            p += 0.08 * sin(2 * .pi * 21 * t)
-            return StrokeInput(x: x0 + (x1 - x0) * u + shakeX, y: centerY - amplitude * sin(2 * .pi * u) + shakeY, pressure: p, time: t)
+            let leg = min(Int(u * Double(legs)), legs - 1)
+            let v = u * Double(legs) - Double(leg)
+            func turn(_ k: Int) -> Double { (k.isMultiple(of: 2) ? -1 : 1) * heights[k % heights.count] }
+            // 折り返しの前後で少し遅くなる
+            let e = v + 0.6 * (v * v * (3 - 2 * v) - v)
+            let y = turn(leg) + (turn(leg + 1) - turn(leg)) * e
+            let shakeY = 1.4 * sin(2 * .pi * 19 * t), shakeX = 2 * sin(2 * .pi * 16 * t + 2)
+            // 下ろすときは左下へ、上げるときは右上へ（斜めの往復）
+            let x = x0 + (x1 - x0) * u - y * amplitude * 0.35 + shakeX
+            return StrokeInput(x: x, y: centerY + y * amplitude + shakeY, pressure: leg.isMultiple(of: 2) ? 0.92 : 0.35, time: t)
         }
     }
 }
