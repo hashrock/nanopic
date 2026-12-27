@@ -176,6 +176,7 @@ struct BrushSettingsPanel: View {
             List {
                 Section("基本") {
                     SizeSlider(size: brush.size)
+                    LabeledSlider(label: "サイズのランダム", value: brush.sizeJitter, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "不透明度", value: brush.opacity, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "硬さ", value: brush.hardness, range: 0...1, scale: 100, suffix: "%")
                     LabeledSlider(label: "濃度（フロー）", value: brush.flow, range: 0.01...1, scale: 100, suffix: "%")
