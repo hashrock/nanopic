@@ -7,3 +7,4 @@ dist/
 xcuserdata/
 .build-appstore/
 .build-ipad/
+iPad/NanopicPad.xcodeproj/-Xcc/
