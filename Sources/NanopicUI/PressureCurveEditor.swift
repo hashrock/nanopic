@@ -70,6 +70,12 @@ public struct PressureCurveEditor: View {
         .onChange(of: Key(curve: draft, brush: editor.currentBrush, revision: revision), initial: true) { _, key in
             render(key)
         }
+        // 設定ウインドウは閉じても中身が残るので、適用しなかったカーブと試し描きを捨てる
+        .onDisappear {
+            guard onCancel == nil else { return }
+            cancel()
+            clear()
+        }
     }
 
     private func cancel() {
@@ -99,6 +105,7 @@ public struct PressureCurveEditor: View {
                 preset("かたい", .hard)
             }
             .frame(height: Self.presetHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
             trialPad
         }
         .frame(width: Self.padWidth)
@@ -109,7 +116,7 @@ public struct PressureCurveEditor: View {
             draft = curve
             selected = nil
         })) {
-            Text(name).font(Self.presetFont).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+            Text(name).font(Self.presetFont).lineLimit(1).minimumScaleFactor(0.7)
         }
         .toggleStyle(.button)
     }
