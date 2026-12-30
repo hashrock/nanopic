@@ -235,7 +235,8 @@ final class CanvasView: NSView, CanvasRenderHost {
 
     private func strokeInput(_ e: NSEvent) -> StrokeInput {
         let p = canvasPoint(e)
-        return StrokeInput(x: Double(p.x), y: Double(p.y), pressure: isTablet(e) ? Double(e.pressure) : 1, time: e.timestamp)
+        let pressure = isTablet(e) ? state.pressureCurve.apply(to: Double(e.pressure)) : 1
+        return StrokeInput(x: Double(p.x), y: Double(p.y), pressure: pressure, time: e.timestamp)
     }
 
     private func selectionOp(_ flags: NSEvent.ModifierFlags) -> SelectionOp {

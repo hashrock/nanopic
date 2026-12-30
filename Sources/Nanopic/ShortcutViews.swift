@@ -154,6 +154,9 @@ struct SettingsView: View {
                 .tabItem { Label("新規作成", systemImage: "doc.badge.plus") }
             ShortcutSettingsView(state: state, editor: state.editor)
                 .tabItem { Label("ショートカット", systemImage: "keyboard") }
+            PressureCurveEditor(editor: state.editor, applied: state.pressureCurve) { state.pressureCurve = $0 }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .tabItem { Label("ペン", systemImage: "pencil.tip") }
             AgentSettingsView(state: state)
                 .tabItem { Label(LA("エージェント連携"), systemImage: "sparkles") }
             SyncSettingsView(state: state)

@@ -90,6 +90,55 @@ public enum BrushPreview {
         return ed.flattenedImage()
     }
 
+    /// 筆圧カーブの試し描きの 1 本。筆圧はペンから来たままの値で、カーブは描くときに通す
+    public struct TrialStroke: Sendable {
+        public var samples: [StrokeInput]
+        /// ペンで描いた線か（マウスと指の線には筆圧もカーブも効かない）
+        public var isPen: Bool
+
+        public init(samples: [StrokeInput], isPen: Bool) {
+            self.samples = samples
+            self.isPen = isPen
+        }
+    }
+
+    /// 筆圧カーブの試し描きを、今のブラシで描いた絵。座標は画面の点で、scale 倍の画素で描く
+    public static func trial(_ brush: BrushSettings, strokes: [TrialStroke], curve: PressureCurve, tips: [BrushTip],
+                             width: Int, height: Int, scale: Int, color: SIMD3<Float>) -> CGImage? {
+        let ed = Editor(width: width * scale, height: height * scale)
+        for tip in tips { ed.addTip(tip) }
+        ed.tool = .brush
+        ed.mainColor = color
+        // 筆圧の効きだけを見せるので、消しゴムや色混ぜなどでも普通のブラシとして描く。太さは欄に収まる範囲にする
+        var b = brush
+        b.kind = .brush
+        b.mixEnabled = false
+        b.blurAmount = 0
+        b.warpPush = 0; b.warpRadial = 0; b.warpTwist = 0
+        b.size = min(max(b.size, 3), Float(height) * 0.25) * Float(scale)
+        ed.currentBrush = b
+        for stroke in strokes {
+            let samples = stroke.samples.map {
+                StrokeInput(x: $0.x * Double(scale), y: $0.y * Double(scale),
+                            pressure: stroke.isPen ? curve.apply(to: $0.pressure) : 1, time: $0.time)
+            }
+            guard let first = samples.first, ed.beginStroke(first, usePressure: stroke.isPen, zoom: 1 / Double(scale)) else { continue }
+            for s in samples.dropFirst() { ed.continueStroke(s) }
+            ed.endStroke()
+        }
+        return ed.flattenedImage()
+    }
+
+    /// まだ何も試していないときに出す線（だんだん強く押して、だんだん離す）
+    public static func trialSample(width: Double, height: Double) -> TrialStroke {
+        let n = 80
+        return TrialStroke(samples: (0...n).map { i in
+            let u = Double(i) / Double(n)
+            return StrokeInput(x: width * (0.08 + 0.84 * u), y: height * (0.5 - 0.12 * sin(2 * .pi * u)),
+                               pressure: max(0.01, 1 - abs(2 * u - 1)), time: u * 0.8)
+        }, isPen: true)
+    }
+
     /// じゃかじゃかと上下に往復させる手の動き（毎回同じ）。いきなり強く入り、下ろすときは強く、上げるときは弱く、強いまま離す。
     /// 往復の高さは少しばらつかせ、細かい手の震えも足す
     static func scribbleSamples(width: Double, centerY: Double, amplitude: Double) -> [StrokeInput] {

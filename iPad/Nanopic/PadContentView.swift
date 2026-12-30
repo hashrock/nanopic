@@ -31,6 +31,7 @@ struct PadContentView: View {
     @State private var showColors = false
     @State private var showPages = false
     @State private var showNewDocument = false
+    @State private var showPressureCurve = false
     @State private var importing: ImportKind?
     @State private var exportFile: ExportFile?
     @State private var exportType: UTType = .png
@@ -134,6 +135,14 @@ struct PadContentView: View {
         }
         .sheet(isPresented: $showNewDocument) {
             NewDocumentSheet { w, h in state.newDocument(width: w, height: h) }
+        }
+        .sheet(isPresented: $showPressureCurve) {
+            PressureCurveEditor(editor: editor, applied: state.pressureCurve, onApply: {
+                state.pressureCurve = $0
+                showPressureCurve = false
+            }, onCancel: { showPressureCurve = false })
+            .presentationSizing(.fitted)
+            .interactiveDismissDisabled()
         }
         .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
                       allowedContentTypes: importing == .layer ? [.png, .jpeg, .heic, .tiff, .gif] : PadState.openableTypes) { result in
@@ -337,6 +346,7 @@ struct PadContentView: View {
                 Toggle(isOn: Binding(get: { state.fingerDrawing }, set: { state.fingerDrawing = $0 })) {
                     Label("指で描く", systemImage: "hand.point.up.left")
                 }
+                Button { showPressureCurve = true } label: { Label("筆圧カーブ…", systemImage: "pencil.tip") }
                 Toggle(isOn: Binding(get: { state.showsBrushCursor }, set: { state.showsBrushCursor = $0 })) {
                     Label("ブラシの大きさの円を表示", systemImage: "circle.dashed")
                 }

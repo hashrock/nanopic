@@ -296,7 +296,8 @@ final class PadCanvasView: UIView, CanvasRenderHost, UIGestureRecognizerDelegate
         let p = t.preciseLocation(in: self).applying(viewToCanvas)
         let pressure: Double
         if t.type == .pencil, t.maximumPossibleForce > 0 {
-            pressure = StrokeInput.applePencilPressure(force: Double(t.force), maximum: Double(t.maximumPossibleForce))
+            let raw = StrokeInput.applePencilPressure(force: Double(t.force), maximum: Double(t.maximumPossibleForce))
+            pressure = state.pressureCurve.apply(to: raw)
         } else {
             pressure = 1
         }

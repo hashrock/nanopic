@@ -78,6 +78,10 @@ final class PadState {
     /// 表示倍率と回転（表示用。実体は PadCanvasView）
     var zoom: Double = 1
     var rotationDegrees: Double = 0
+    /// ペンの筆圧カーブ（この端末だけの設定）
+    var pressureCurve = PressureCurve.load() {
+        didSet { pressureCurve.save() }
+    }
     /// 指でも描く（オフなら指は表示の移動・拡大・回転だけ）
     var fingerDrawing = UserDefaults.standard.bool(forKey: "pad.fingerDrawing") {
         didSet {

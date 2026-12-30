@@ -4,7 +4,7 @@ import SwiftUI
 /// 見本を裏で 1 枚ずつ描く。描いている間に設定が変わったら、終わってから最新の設定だけを描く
 /// （スライダーを動かし続けている間も、操作を止めずに見本が追いつく）
 @MainActor
-private final class LatestRenderer<Output: Sendable> {
+final class LatestRenderer<Output: Sendable> {
     private typealias Request = (render: @Sendable () -> Output, apply: @MainActor (Output) -> Void)
     private var pending: Request?
     private var isRunning = false
