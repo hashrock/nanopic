@@ -11,8 +11,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.6.0"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "1.7.0"
+    CURRENT_PROJECT_VERSION: "10"
 schemes:
   NanopicPad:
     build:
